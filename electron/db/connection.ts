@@ -203,11 +203,12 @@ function migrateBankQuestionMedia(target: Database.Database): void {
       PRIMARY KEY (question_id, knowledge_id)
     )
   `)
+  // SQLite: schema qualifier belongs on the index name, not ON table (else "near '.'").
   target.exec(
-    'CREATE INDEX IF NOT EXISTS idx_qk_knowledge ON bank.question_knowledge(knowledge_id)'
+    'CREATE INDEX IF NOT EXISTS bank.idx_qk_knowledge ON question_knowledge(knowledge_id)'
   )
   target.exec(
-    'CREATE INDEX IF NOT EXISTS idx_qk_question ON bank.question_knowledge(question_id)'
+    'CREATE INDEX IF NOT EXISTS bank.idx_qk_question ON question_knowledge(question_id)'
   )
 
   // 兼容：把既有 knowledge_id 补进关联表（sort=0 视为主/首个）
