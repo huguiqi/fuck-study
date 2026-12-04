@@ -48,7 +48,9 @@ import type {
   TrendPoint,
   User,
   WeeklyGoal,
+  WrongBookAddInput,
   WrongBookFilter,
+  WrongBookItem,
   WrongBookPage
 } from '@shared/types'
 import type {
@@ -207,6 +209,7 @@ export const examApi = {
 
 export const wrongApi = {
   page: (filter: WrongBookFilter) => invoke<WrongBookPage>(IPC.wrongPage, filter),
+  add: (input: WrongBookAddInput) => invoke<WrongBookItem>(IPC.wrongAdd, input),
   master: (userId: number, id: number, mastered: boolean) =>
     invoke<{ updated: boolean }>(IPC.wrongMaster, { userId, id, mastered }),
   remove: (userId: number, id: number) => invoke<{ deleted: boolean }>(IPC.wrongRemove, { userId, id }),

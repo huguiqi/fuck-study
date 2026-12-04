@@ -1,7 +1,14 @@
 import { getDb } from '../connection'
 import { CUSTOM_QUESTION_ID_BASE } from '../../../shared/constants'
-import { mapQuestion, type QuestionRow } from './question.repo'
-import type { WrongBookFilter, WrongBookItem, WrongBookPage } from '../../../shared/types'
+import { createQuestion, mapQuestion, type QuestionRow } from './question.repo'
+import { markWrong } from './session.shared'
+import type {
+  QuestionAnswer,
+  WrongBookAddInput,
+  WrongBookFilter,
+  WrongBookItem,
+  WrongBookPage
+} from '../../../shared/types'
 
 export function pageWrongBook(filter: WrongBookFilter): WrongBookPage {
   const page = Math.max(1, filter.page ?? 1)
@@ -79,6 +86,52 @@ export function pageWrongBook(filter: WrongBookFilter): WrongBookPage {
   }))
 
   return { items, total }
+}
+
+export function addWrongEntry(input: WrongBookAddInput): WrongBookItem {
+  const type = input.type ?? 'short_answer'
+  const answer: QuestionAnswer =
+    input.answer === undefined || input.answer === null
+      ? type === 'short_answer'
+        ? { reference: '', keywords: [] }
+        : ''
+      : input.answer
+
+  const question = createQuestion({
+    subjectId: input.subjectId,
+    grade: input.grade,
+    knowledgeId: input.knowledgeId ?? null,
+    type,
+    difficulty: input.difficulty ?? 2,
+    stem: input.stem,
+    options: input.options,
+    answer,
+    solution: input.solution ?? null,
+    source: input.source?.trim() || '错题本录入',
+    score: input.score ?? 2
+  })
+
+  markWrong(input.userId, question.id)
+
+  const row = getDb()
+    .prepare(
+      `SELECT wb.id AS wb_id, wb.wrong_count, wb.last_wrong_at, wb.mastered
+       FROM wrong_book wb
+       WHERE wb.user_id = ? AND wb.question_id = ?`
+    )
+    .get(input.userId, question.id) as
+    | { wb_id: number; wrong_count: number; last_wrong_at: string; mastered: number }
+    | undefined
+
+  if (!row) throw new Error('写入错题本失败')
+
+  return {
+    id: row.wb_id,
+    question,
+    wrongCount: row.wrong_count,
+    lastWrongAt: row.last_wrong_at,
+    mastered: Boolean(row.mastered)
+  }
 }
 
 export function setMastered(userId: number, id: number, mastered: boolean): void {

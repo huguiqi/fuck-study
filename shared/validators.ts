@@ -138,6 +138,21 @@ export const wrongFilterSchema = z.object({
   pageSize: z.number().int().min(1).max(100).optional()
 })
 
+export const wrongAddSchema = z.object({
+  userId: z.number().int().positive(),
+  subjectId: z.number().int().positive(),
+  grade: z.number().int().min(1).max(12),
+  knowledgeId: z.number().int().positive().nullable().optional(),
+  type: questionTypeSchema.optional(),
+  difficulty: z.number().int().min(1).max(3).optional(),
+  stem: z.string().trim().min(1, '题干不能为空').max(20000),
+  options: z.unknown().optional(),
+  answer: z.unknown().optional(),
+  solution: z.string().max(50000).nullable().optional(),
+  source: z.string().max(200).nullable().optional(),
+  score: z.number().min(0).max(100).optional()
+})
+
 export const importPreviewSchema = z.object({
   raw: z.string().min(1, '文件内容为空'),
   fileName: z.string().min(1)

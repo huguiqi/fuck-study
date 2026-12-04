@@ -279,6 +279,22 @@ export interface WrongBookItem {
   mastered: boolean
 }
 
+/** 错题本直接录入：先建题再 markWrong */
+export interface WrongBookAddInput {
+  userId: number
+  subjectId: number
+  grade: number
+  knowledgeId?: number | null
+  type?: QuestionType
+  difficulty?: number
+  stem: string
+  options?: unknown
+  answer?: QuestionAnswer
+  solution?: string | null
+  source?: string | null
+  score?: number
+}
+
 export interface WrongBookFilter {
   userId: number
   subjectId?: number

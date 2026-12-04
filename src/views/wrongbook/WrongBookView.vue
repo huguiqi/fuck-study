@@ -6,14 +6,23 @@
         <h1 class="page-title">{{ t.wrongbook.title }}</h1>
         <p class="page-desc">{{ t.wrongbook.desc }}</p>
       </div>
-      <Button
-        :label="t.wrongbook.practiceWrong"
-        icon="pi pi-play"
-        size="small"
-        :disabled="total === 0 || !subjectId"
-        :title="subjectId ? t.wrongbook.practiceHint : t.wrongbook.selectSubjectFirst"
-        @click="startWrongPractice"
-      />
+      <div class="head-actions">
+        <Button
+          :label="t.wrongbook.add"
+          icon="pi pi-plus"
+          size="small"
+          outlined
+          @click="openAdd"
+        />
+        <Button
+          :label="t.wrongbook.practiceWrong"
+          icon="pi pi-play"
+          size="small"
+          :disabled="total === 0 || !subjectId"
+          :title="subjectId ? t.wrongbook.practiceHint : t.wrongbook.selectSubjectFirst"
+          @click="startWrongPractice"
+        />
+      </div>
     </header>
 
     <section class="stat-grid">
@@ -88,6 +97,15 @@
       @master="toggleMastered"
     />
 
+    <WrongBookAddDialog
+      v-model:visible="addVisible"
+      :subjects="subjects"
+      :user-id="userId"
+      :default-subject-id="subjectId || null"
+      :default-grade="auth.currentUser?.grade ?? null"
+      @saved="onAdded"
+    />
+
     <Dialog
       v-model:visible="removeVisible"
       modal
@@ -117,6 +135,7 @@ import { useAuthStore } from '@/stores/auth.store'
 import { t } from '@/i18n'
 import { ALL_TYPES, GRADE_LABEL } from '@shared/constants'
 import type { PracticeConfig, Subject, WrongBookItem } from '@shared/types'
+import WrongBookAddDialog from '@/components/wrongbook/WrongBookAddDialog.vue'
 import WrongBookCard from '@/components/wrongbook/WrongBookCard.vue'
 import WrongBookDetailDialog from '@/components/wrongbook/WrongBookDetailDialog.vue'
 
@@ -139,6 +158,7 @@ const page = ref(1)
 const loading = ref(false)
 const detailVisible = ref(false)
 const active = ref<WrongBookItem | null>(null)
+const addVisible = ref(false)
 const removeVisible = ref(false)
 const removeTarget = ref<WrongBookItem | null>(null)
 const removing = ref(false)
@@ -229,6 +249,15 @@ function openDetail(item: WrongBookItem): void {
   detailVisible.value = true
 }
 
+function openAdd(): void {
+  addVisible.value = true
+}
+
+async function onAdded(): Promise<void> {
+  page.value = 1
+  await Promise.all([loadSummary(), loadPage()])
+}
+
 async function toggleMastered(item: WrongBookItem): Promise<void> {
   if (!auth.currentUser) return
   const next = !item.mastered
@@ -303,6 +332,8 @@ onMounted(async () => {
 
 <style scoped>
 .page { font-size: 13.5px; }
+
+.head-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 
 .stat-grid { margin-bottom: 12px; }
 .stat-tile .value.total { color: var(--accent); }

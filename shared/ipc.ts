@@ -33,6 +33,7 @@ export const IPC = {
   examResult: 'exam:result',
 
   wrongPage: 'wrong:page',
+  wrongAdd: 'wrong:add',
   wrongMaster: 'wrong:master',
   wrongRemove: 'wrong:remove',
   wrongSummary: 'wrong:summary',

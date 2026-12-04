@@ -44,6 +44,7 @@ import {
   submitExam
 } from './db/repositories/exam.repo'
 import {
+  addWrongEntry,
   pageWrongBook,
   removeWrong,
   setMastered,
@@ -123,6 +124,7 @@ import {
   userCreateSchema,
   userUpdateSchema,
   verifyPinSchema,
+  wrongAddSchema,
   wrongFilterSchema
 } from '../shared/validators'
 import { ValidationError } from './errors'
@@ -352,6 +354,10 @@ export function registerIpcHandlers(): void {
 
   handle(IPC.wrongPage, (payload) =>
     pageWrongBook(validate(wrongFilterSchema, payload) as Parameters<typeof pageWrongBook>[0])
+  )
+
+  handle(IPC.wrongAdd, (payload) =>
+    addWrongEntry(validate(wrongAddSchema, payload) as Parameters<typeof addWrongEntry>[0])
   )
 
   handle(IPC.wrongMaster, (payload) => {
