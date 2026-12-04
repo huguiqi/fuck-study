@@ -153,6 +153,19 @@ export const wrongAddSchema = z.object({
   score: z.number().min(0).max(100).optional()
 })
 
+export const wrongImportPreviewSchema = z.object({
+  raw: z.string().min(1, '文件内容为空'),
+  fileName: z.string().min(1)
+})
+
+export const wrongImportCommitSchema = z.object({
+  userId: z.number().int().positive(),
+  raw: z.string().min(1, '文件内容为空'),
+  fileName: z.string().min(1),
+  defaultSubjectId: z.number().int().positive().optional(),
+  defaultGrade: z.number().int().min(1).max(12).optional()
+})
+
 export const importPreviewSchema = z.object({
   raw: z.string().min(1, '文件内容为空'),
   fileName: z.string().min(1)

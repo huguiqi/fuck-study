@@ -50,6 +50,9 @@ import type {
   WeeklyGoal,
   WrongBookAddInput,
   WrongBookFilter,
+  WrongBookImportInput,
+  WrongBookImportPreview,
+  WrongBookImportResult,
   WrongBookItem,
   WrongBookPage
 } from '@shared/types'
@@ -210,6 +213,10 @@ export const examApi = {
 export const wrongApi = {
   page: (filter: WrongBookFilter) => invoke<WrongBookPage>(IPC.wrongPage, filter),
   add: (input: WrongBookAddInput) => invoke<WrongBookItem>(IPC.wrongAdd, input),
+  importPreview: (raw: string, fileName: string) =>
+    invoke<WrongBookImportPreview>(IPC.wrongImportPreview, { raw, fileName }),
+  importCommit: (input: WrongBookImportInput) =>
+    invoke<WrongBookImportResult>(IPC.wrongImportCommit, input),
   master: (userId: number, id: number, mastered: boolean) =>
     invoke<{ updated: boolean }>(IPC.wrongMaster, { userId, id, mastered }),
   remove: (userId: number, id: number) => invoke<{ deleted: boolean }>(IPC.wrongRemove, { userId, id }),

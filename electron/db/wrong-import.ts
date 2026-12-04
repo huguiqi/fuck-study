@@ -1,0 +1,247 @@
+import { getDb } from './connection'
+import { createQuestion, fingerprintOf } from './repositories/question.repo'
+import { markWrong } from './repositories/session.shared'
+import { parseWrongImportJson, type WrongImportDraft } from '../../shared/wrong-question-format'
+import type { QuestionAnswer, QuestionType, WrongBookImportPreview, WrongBookImportResult } from '../../shared/types'
+
+const TYPE_ALIASES: Record<string, QuestionType> = {
+  single: 'single',
+  multiple: 'multiple',
+  judge: 'judge',
+  fill: 'fill',
+  short_answer: 'short_answer',
+  cloze: 'cloze',
+  matching: 'matching',
+  sorting: 'sorting',
+  calculation: 'calculation',
+  single_choice: 'single',
+  multiple_choice: 'multiple',
+  true_false: 'judge',
+  fill_blank: 'fill',
+  solution: 'short_answer',
+  reading: 'short_answer',
+  writing: 'short_answer',
+  other: 'short_answer',
+  单选: 'single',
+  单选题: 'single',
+  多选: 'multiple',
+  多选题: 'multiple',
+  判断: 'judge',
+  判断题: 'judge',
+  填空: 'fill',
+  填空题: 'fill',
+  简答: 'short_answer',
+  简答题: 'short_answer',
+  解答: 'short_answer',
+  解答题: 'short_answer',
+  完形填空: 'cloze',
+  连线: 'matching',
+  排序: 'sorting',
+  计算: 'calculation',
+  计算题: 'calculation'
+}
+
+const CN_GRADE: Record<string, number> = {
+  一: 1,
+  二: 2,
+  三: 3,
+  四: 4,
+  五: 5,
+  六: 6,
+  七: 7,
+  八: 8,
+  九: 9,
+  十: 10,
+  十一: 11,
+  十二: 12
+}
+
+function mapDifficulty(stars?: number): number {
+  if (!stars) return 2
+  if (stars <= 2) return 1
+  if (stars === 3) return 2
+  return 3
+}
+
+function mapType(raw?: string): QuestionType {
+  if (!raw) return 'short_answer'
+  const key = raw.trim()
+  return TYPE_ALIASES[key] ?? TYPE_ALIASES[key.toLowerCase()] ?? 'short_answer'
+}
+
+function parseGrade(raw: string | undefined, fallback: number): number {
+  if (!raw) return fallback
+  const text = raw.trim()
+  if (/^\d{1,2}$/.test(text)) {
+    const num = Number(text)
+    return num >= 1 && num <= 12 ? num : fallback
+  }
+  const digit = text.match(/(\d{1,2})\s*年级/)
+  if (digit) {
+    const num = Number(digit[1])
+    return num >= 1 && num <= 12 ? num : fallback
+  }
+  const cn = text.match(/([一二三四五六七八九十]{1,3})\s*年级/)
+  if (cn && CN_GRADE[cn[1]]) return CN_GRADE[cn[1]]
+  return fallback
+}
+
+function buildAnswer(type: QuestionType, answerText?: string): QuestionAnswer {
+  if (!answerText) {
+    return type === 'short_answer' ? { reference: '', keywords: [] } : ''
+  }
+  if (type === 'short_answer') return { reference: answerText, keywords: [] }
+  if (type === 'single' || type === 'judge') {
+    if (/^\d+$/.test(answerText)) return Number(answerText)
+  }
+  if (type === 'multiple') {
+    const values = answerText.split(/[,|，]/).map((part) => Number(part.trim()))
+    if (values.every((value) => Number.isInteger(value) && value >= 0)) return values
+  }
+  if (type === 'fill' || type === 'cloze' || type === 'sorting') {
+    return answerText.split('|').map((part) => part.trim()).filter(Boolean)
+  }
+  if (type === 'calculation') {
+    return /^-?\d+(\.\d+)?$/.test(answerText) ? Number(answerText) : answerText
+  }
+  return { reference: answerText, keywords: [] }
+}
+
+function resolveSubjectId(
+  name: string | undefined,
+  fallbackSubjectId: number | undefined,
+  subjectByName: Map<string, number>
+): number {
+  if (name) {
+    const id = subjectByName.get(name)
+    if (id) return id
+    // 宽松：语文/数学/英语等去掉「学科」后缀
+    const stripped = name.replace(/学科$/, '').trim()
+    const again = subjectByName.get(stripped)
+    if (again) return again
+  }
+  if (fallbackSubjectId && fallbackSubjectId > 0) return fallbackSubjectId
+  if (name) throw new Error(`未知学科：${name}`)
+  throw new Error('缺少学科：请在导入时选择默认学科，或在 JSON 中提供 subject')
+}
+
+function findQuestionIdByFingerprint(fingerprint: string): number | null {
+  const row = getDb()
+    .prepare('SELECT id FROM bank.question WHERE fingerprint = ?')
+    .get(fingerprint) as { id: number } | undefined
+  return row?.id ?? null
+}
+
+function previewRow(draft: WrongImportDraft): Record<string, unknown> {
+  return {
+    stem: draft.stem.slice(0, 80),
+    subject: draft.subject ?? '',
+    grade: draft.gradeSemester ?? '',
+    type: draft.questionType ?? 'short_answer',
+    answer: draft.answer ?? '',
+    solution: draft.solution ? draft.solution.slice(0, 40) : '',
+    source: draft.source ?? '',
+    knowledge: draft.knowledgePoints?.join('、') ?? ''
+  }
+}
+
+export function previewWrongImport(
+  raw: string,
+  _fileName: string
+): WrongBookImportPreview {
+  const parsed = parseWrongImportJson(raw)
+  const preview = parsed.questions.slice(0, 5).map(previewRow)
+  return {
+    kind: 'wrong-questions',
+    format: parsed.format,
+    total: parsed.questions.length,
+    preview,
+    columns: ['stem', 'subject', 'grade', 'type', 'answer', 'solution', 'source', 'knowledge'],
+    warnings: [...parsed.warnings, ...parsed.errors.map((item) => item.message)].slice(0, 20)
+  }
+}
+
+export function commitWrongImport(input: {
+  userId: number
+  raw: string
+  fileName: string
+  defaultSubjectId?: number
+  defaultGrade?: number
+}): WrongBookImportResult {
+  const parsed = parseWrongImportJson(input.raw)
+  const db = getDb()
+  const subjects = db
+    .prepare("SELECT id, name FROM bank.subject WHERE stage = 'primary'")
+    .all() as { id: number; name: string }[]
+  const subjectByName = new Map(subjects.map((item) => [item.name, item.id]))
+
+  const defaultGrade = input.defaultGrade && input.defaultGrade >= 1 ? input.defaultGrade : 1
+  let inserted = 0
+  let linked = 0
+  const errors: string[] = []
+
+  parsed.questions.forEach((draft, index) => {
+    try {
+      const subjectId = resolveSubjectId(draft.subject, input.defaultSubjectId, subjectByName)
+      const type = mapType(draft.questionType)
+      const grade = parseGrade(draft.gradeSemester, defaultGrade)
+      const difficulty = mapDifficulty(draft.difficultyStars)
+      const answer = buildAnswer(type, draft.answer)
+      const options = null
+      const fingerprint = fingerprintOf({
+        subjectId,
+        grade,
+        type,
+        stem: draft.stem,
+        options
+      })
+
+      let questionId = findQuestionIdByFingerprint(fingerprint)
+      if (questionId) {
+        markWrong(input.userId, questionId)
+        linked += 1
+        return
+      }
+
+      try {
+        const question = createQuestion({
+          subjectId,
+          grade,
+          type,
+          difficulty,
+          stem: draft.stem,
+          options,
+          answer,
+          solution: draft.solution ?? null,
+          score: 2,
+          source: draft.source?.trim() || `错题导入:${input.fileName}`
+        })
+        questionId = question.id
+      } catch (error) {
+        const message = error instanceof Error ? error.message : ''
+        if (message.includes('UNIQUE')) {
+          questionId = findQuestionIdByFingerprint(fingerprint)
+          if (!questionId) throw error
+          markWrong(input.userId, questionId)
+          linked += 1
+          return
+        }
+        throw error
+      }
+
+      markWrong(input.userId, questionId)
+      inserted += 1
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '未知错误'
+      errors.push(`第 ${index + 1} 题：${message}`)
+    }
+  })
+
+  return {
+    inserted,
+    linked,
+    skipped: 0,
+    errors: errors.slice(0, 20),
+    warnings: parsed.warnings.slice(0, 10)
+  }
+}

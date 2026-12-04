@@ -50,6 +50,7 @@ import {
   setMastered,
   wrongSummary
 } from './db/repositories/wrong.repo'
+import { commitWrongImport, previewWrongImport } from './db/wrong-import'
 import { overview, subjectStats, trend } from './db/repositories/stats.repo'
 import {
   achievements,
@@ -125,7 +126,9 @@ import {
   userUpdateSchema,
   verifyPinSchema,
   wrongAddSchema,
-  wrongFilterSchema
+  wrongFilterSchema,
+  wrongImportCommitSchema,
+  wrongImportPreviewSchema
 } from '../shared/validators'
 import { ValidationError } from './errors'
 
@@ -359,6 +362,16 @@ export function registerIpcHandlers(): void {
   handle(IPC.wrongAdd, (payload) =>
     addWrongEntry(validate(wrongAddSchema, payload) as Parameters<typeof addWrongEntry>[0])
   )
+
+  handle(IPC.wrongImportPreview, (payload) => {
+    const input = validate(wrongImportPreviewSchema, payload)
+    return previewWrongImport(input.raw, input.fileName)
+  })
+
+  handle(IPC.wrongImportCommit, (payload) => {
+    const input = validate(wrongImportCommitSchema, payload)
+    return commitWrongImport(input)
+  })
 
   handle(IPC.wrongMaster, (payload) => {
     const id = Number(payload.id)

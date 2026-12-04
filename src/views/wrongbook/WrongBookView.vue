@@ -15,6 +15,13 @@
           @click="openAdd"
         />
         <Button
+          :label="t.wrongbook.importJson"
+          icon="pi pi-upload"
+          size="small"
+          outlined
+          @click="openImport"
+        />
+        <Button
           :label="t.wrongbook.practiceWrong"
           icon="pi pi-play"
           size="small"
@@ -106,6 +113,15 @@
       @saved="onAdded"
     />
 
+    <WrongBookImportDialog
+      v-model:visible="importVisible"
+      :subjects="subjects"
+      :user-id="userId"
+      :default-subject-id="subjectId || null"
+      :default-grade="auth.currentUser?.grade ?? (grade || null)"
+      @imported="onImported"
+    />
+
     <Dialog
       v-model:visible="removeVisible"
       modal
@@ -138,6 +154,7 @@ import type { PracticeConfig, Subject, WrongBookItem } from '@shared/types'
 import WrongBookAddDialog from '@/components/wrongbook/WrongBookAddDialog.vue'
 import WrongBookCard from '@/components/wrongbook/WrongBookCard.vue'
 import WrongBookDetailDialog from '@/components/wrongbook/WrongBookDetailDialog.vue'
+import WrongBookImportDialog from '@/components/wrongbook/WrongBookImportDialog.vue'
 
 type StatusFilter = 'all' | 'unmastered' | 'mastered'
 const PAGE_SIZE = 10
@@ -159,6 +176,7 @@ const loading = ref(false)
 const detailVisible = ref(false)
 const active = ref<WrongBookItem | null>(null)
 const addVisible = ref(false)
+const importVisible = ref(false)
 const removeVisible = ref(false)
 const removeTarget = ref<WrongBookItem | null>(null)
 const removing = ref(false)
@@ -253,7 +271,16 @@ function openAdd(): void {
   addVisible.value = true
 }
 
+function openImport(): void {
+  importVisible.value = true
+}
+
 async function onAdded(): Promise<void> {
+  page.value = 1
+  await Promise.all([loadSummary(), loadPage()])
+}
+
+async function onImported(): Promise<void> {
   page.value = 1
   await Promise.all([loadSummary(), loadPage()])
 }

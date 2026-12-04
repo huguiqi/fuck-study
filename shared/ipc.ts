@@ -34,6 +34,8 @@ export const IPC = {
 
   wrongPage: 'wrong:page',
   wrongAdd: 'wrong:add',
+  wrongImportPreview: 'wrong:import-preview',
+  wrongImportCommit: 'wrong:import-commit',
   wrongMaster: 'wrong:master',
   wrongRemove: 'wrong:remove',
   wrongSummary: 'wrong:summary',

@@ -45,5 +45,28 @@ export const wrongbook = {
   formAnswerHint: '单选填选项序号（从 0 开始），多选如 0,2；填空多个空用 | 分隔；可留空',
   formSolution: '解析',
   formSource: '来源',
-  formSourcePlaceholder: '如：期中试卷、课本练习'
+  formSourcePlaceholder: '如：期中试卷、课本练习',
+  importJson: '导入 JSON',
+  importTitle: '导入错题 JSON',
+  importHint:
+    '支持 wrong-notebook-questions v1，或 { questions: [...] } / 纯数组。字段：text/stem 必填；可选 answer、analysis、subject、gradeSemester、source、questionType、difficultyStars、knowledgePoints。',
+  importChoose: '选择 JSON 文件',
+  importDropHint: '拖放到此处，或点击选择 .json',
+  importDefaultSubject: '默认学科',
+  importDefaultSubjectHint: 'JSON 未写 subject 时使用；有学科名则按名称匹配',
+  importDefaultGrade: '默认年级',
+  importPreview: '预览',
+  importCount: (n: number) => `共 ${n} 题`,
+  importFormat: '识别格式',
+  importWarnings: '提示',
+  importConfirm: '确认导入到错题本',
+  importDone: '导入完成',
+  importInserted: '新建入本',
+  importLinked: '已有题入本',
+  importErrors: '失败项',
+  importNoErrors: '全部成功',
+  importReselect: '重新选择',
+  importNeedSubject: '请选择默认学科（或保证 JSON 每题都有可识别的 subject）',
+  importSuccess: (inserted: number, linked: number) =>
+    `新建 ${inserted} 题，关联已有题 ${linked} 题并写入错题本`
 }

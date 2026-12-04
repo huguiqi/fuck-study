@@ -348,6 +348,33 @@ export interface ImportResult {
   errors: string[]
 }
 
+export interface WrongBookImportPreview {
+  kind: 'wrong-questions'
+  format: 'wrong-notebook-v1' | 'questions-array' | 'plain-array'
+  total: number
+  preview: Record<string, unknown>[]
+  columns: string[]
+  warnings: string[]
+}
+
+export interface WrongBookImportResult {
+  /** 新建题并入本 */
+  inserted: number
+  /** 题库已有同指纹题，仅 markWrong 入本 */
+  linked: number
+  skipped: number
+  errors: string[]
+  warnings: string[]
+}
+
+export interface WrongBookImportInput {
+  userId: number
+  raw: string
+  fileName: string
+  defaultSubjectId?: number
+  defaultGrade?: number
+}
+
 export interface ExamTemplate {
   paper: Paper
   bestScore: number | null
