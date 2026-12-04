@@ -17,8 +17,12 @@ export type WrongImportDetectedFormat =
   | 'wrong-notebook-v1'
   | 'questions-array'
   | 'plain-array'
+  | 'json'
   | 'csv'
   | 'markdown'
+  | 'md'
+  | 'xlsx'
+  | 'docx'
 
 export interface WrongImportDraft {
   stem: string

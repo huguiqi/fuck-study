@@ -49,9 +49,9 @@ export const wrongbook = {
   importJson: '导入文件',
   importTitle: '导入错题',
   importHint:
-    '支持 JSON（wrong-notebook-questions v1 / { questions } / 纯数组）、CSV（题干列必填）、Markdown（按 ---、标题或题号拆分）。字段别名与 JSON 一致：text/stem、answer、analysis、subject 等。',
+    '支持 JSON（wrong-notebook-questions v1 / { questions } / 纯数组）、CSV（题干列必填）、Markdown（按 ---、标题或题号拆分）、XLSX（表头含题干列）、DOCX（按题号拆分；弱结构整篇一题）。字段别名：text/stem、answer、analysis、subject、gradeSemester、source、questionType、difficultyStars、knowledgePoints。',
   importChoose: '选择文件',
-  importDropHint: '拖放到此处，或点击选择 .json / .csv / .md',
+  importDropHint: '拖放到此处，或点击选择 .json / .csv / .md / .xlsx / .docx',
   importDefaultSubject: '默认学科',
   importDefaultSubjectHint: '文件未写 subject 时使用；有学科名则按名称匹配',
   importDefaultGrade: '默认年级',
@@ -67,6 +67,7 @@ export const wrongbook = {
   importNoErrors: '全部成功',
   importReselect: '重新选择',
   importNeedSubject: '请选择默认学科（或保证每题都有可识别的 subject）',
+  importUnsupported: '暂不支持该格式',
   importSuccess: (inserted: number, linked: number) =>
     `新建 ${inserted} 题，关联已有题 ${linked} 题并写入错题本`,
   aiEntry: 'AI 识别',

@@ -409,8 +409,12 @@ export type WrongBookImportDetectedFormat =
   | 'wrong-notebook-v1'
   | 'questions-array'
   | 'plain-array'
+  | 'json'
   | 'csv'
   | 'markdown'
+  | 'md'
+  | 'xlsx'
+  | 'docx'
 
 export interface WrongBookImportPreview {
   kind: 'wrong-questions'
@@ -433,12 +437,15 @@ export interface WrongBookImportResult {
 
 export interface WrongBookImportInput {
   userId: number
-  raw: string
   fileName: string
+  /** Text payload (json/csv/md). Optional when base64 is set. */
+  raw?: string
+  /** Binary payload (xlsx/docx) as base64. */
+  base64?: string
+  /** Explicit format; otherwise sniffed from fileName. JSON 路径保持 wrong-notebook-questions v1 兼容。 */
+  format?: WrongBookImportFormatHint
   defaultSubjectId?: number
   defaultGrade?: number
-  /** 可选；缺省按扩展名 / 内容嗅探。json 路径保持 wrong-notebook-questions v1 兼容 */
-  format?: WrongBookImportFormatHint
 }
 
 export interface ExamTemplate {

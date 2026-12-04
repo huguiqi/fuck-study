@@ -72,7 +72,7 @@
       <input
         ref="fileInput"
         type="file"
-        accept=".json,.csv,.md,.markdown,application/json,text/csv,text/markdown,text/plain"
+        accept=".json,.csv,.md,.markdown,.xlsx,.docx,application/json,text/csv,text/markdown,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
         class="file-input"
         @change="onFileChange"
       />
@@ -116,7 +116,7 @@
         :label="t.wrongbook.importConfirm"
         size="small"
         :loading="importing"
-        :disabled="!preview || !raw"
+        :disabled="!preview || (!raw && !base64)"
         @click="confirmImport"
       />
     </template>
@@ -132,6 +132,7 @@ import { useToast } from 'primevue/usetoast'
 import { wrongApi } from '@/api'
 import { t } from '@/i18n'
 import { GRADE_LABEL } from '@shared/constants'
+import { sniffWrongImportFormat } from '@shared/wrong-import-contract'
 import type { Subject, WrongBookImportPreview, WrongBookImportResult } from '@shared/types'
 
 const props = defineProps<{
@@ -153,10 +154,22 @@ const previewing = ref(false)
 const importing = ref(false)
 const fileName = ref('')
 const raw = ref('')
+const base64 = ref('')
 const preview = ref<WrongBookImportPreview | null>(null)
 const result = ref<WrongBookImportResult | null>(null)
 const selectedSubjectId = ref(0)
 const selectedGrade = ref(1)
+
+async function fileToBase64(file: File): Promise<string> {
+  const buffer = await file.arrayBuffer()
+  const bytes = new Uint8Array(buffer)
+  let binary = ''
+  const chunk = 0x8000
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunk))
+  }
+  return btoa(binary)
+}
 
 const subjectOptions = computed(() => [
   { label: t.wrongbook.allSubjects, value: 0 },
@@ -187,27 +200,19 @@ function openPicker(): void {
 
 function reselect(): void {
   raw.value = ''
+  base64.value = ''
   fileName.value = ''
   preview.value = null
   result.value = null
   if (fileInput.value) fileInput.value.value = ''
 }
 
-function isSupportedImportFile(name: string): boolean {
-  const lower = name.toLowerCase()
-  return (
-    lower.endsWith('.json') ||
-    lower.endsWith('.csv') ||
-    lower.endsWith('.md') ||
-    lower.endsWith('.markdown')
-  )
-}
-
 async function loadFile(file: File): Promise<void> {
-  if (!isSupportedImportFile(file.name)) {
+  const format = sniffWrongImportFormat(file.name)
+  if (!format) {
     toast.add({
       severity: 'warn',
-      summary: t.wrongbook.importJson,
+      summary: t.wrongbook.importUnsupported,
       detail: t.wrongbook.importDropHint,
       life: 2800
     })
@@ -216,11 +221,27 @@ async function loadFile(file: File): Promise<void> {
   previewing.value = true
   result.value = null
   try {
-    raw.value = await file.text()
     fileName.value = file.name
-    preview.value = await wrongApi.importPreview(raw.value, file.name)
+    if (format === 'xlsx' || format === 'docx') {
+      raw.value = ''
+      base64.value = await fileToBase64(file)
+      preview.value = await wrongApi.importPreview({
+        fileName: file.name,
+        format,
+        base64: base64.value
+      })
+    } else {
+      base64.value = ''
+      raw.value = await file.text()
+      preview.value = await wrongApi.importPreview({
+        fileName: file.name,
+        format,
+        raw: raw.value
+      })
+    }
   } catch (error) {
     raw.value = ''
+    base64.value = ''
     preview.value = null
     toast.add({ severity: 'error', summary: t.common.status.error, detail: messageOf(error), life: 3500 })
   } finally {
@@ -241,7 +262,7 @@ function onDrop(event: DragEvent): void {
 }
 
 async function confirmImport(): Promise<void> {
-  if (!raw.value || !props.userId) return
+  if ((!raw.value && !base64.value) || !props.userId) return
   if (!selectedSubjectId.value) {
     const missingSubject = preview.value?.preview.some((row) => !String(row.subject ?? '').trim())
     if (missingSubject) {
@@ -257,10 +278,13 @@ async function confirmImport(): Promise<void> {
 
   importing.value = true
   try {
+    const format = sniffWrongImportFormat(fileName.value) ?? undefined
     result.value = await wrongApi.importCommit({
       userId: props.userId,
-      raw: raw.value,
       fileName: fileName.value || 'import.json',
+      format,
+      raw: raw.value || undefined,
+      base64: base64.value || undefined,
       defaultSubjectId: selectedSubjectId.value || undefined,
       defaultGrade: selectedGrade.value
     })

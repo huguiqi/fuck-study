@@ -1,9 +1,14 @@
 import { getDb } from './connection'
 import { createQuestion, fingerprintOf } from './repositories/question.repo'
 import { markWrong } from './repositories/session.shared'
-import { parseWrongImport } from '../../shared/wrong-import-parse'
-import type { WrongImportDraft, WrongImportFormatHint } from '../../shared/wrong-question-format'
+import type { WrongImportDraft, WrongImportParseResult } from '../../shared/wrong-question-format'
+import {
+  isBinaryWrongImportFormat,
+  resolveWrongImportFormat,
+  type WrongImportFileFormat
+} from '../../shared/wrong-import-contract'
 import type { QuestionAnswer, QuestionType, WrongBookImportPreview, WrongBookImportResult } from '../../shared/types'
+import { parseWrongImportByFormat } from './importers/wrong-format-registry'
 
 const TYPE_ALIASES: Record<string, QuestionType> = {
   single: 'single',
@@ -146,12 +151,32 @@ function previewRow(draft: WrongImportDraft): Record<string, unknown> {
   }
 }
 
-export function previewWrongImport(
-  raw: string,
-  fileName: string,
-  format?: WrongImportFormatHint | null
-): WrongBookImportPreview {
-  const parsed = parseWrongImport(raw, { fileName, format })
+export type WrongImportSourceInput = {
+  fileName: string
+  format?: WrongImportFileFormat
+  raw?: string
+  base64?: string
+}
+
+async function parseWrongImportSource(input: WrongImportSourceInput): Promise<WrongImportParseResult> {
+  const format = resolveWrongImportFormat(input.fileName, input.format)
+  const buffer =
+    input.base64 && input.base64.length > 0 ? Buffer.from(input.base64, 'base64') : undefined
+
+  if (isBinaryWrongImportFormat(format)) {
+    if (!buffer?.length) throw new Error(`${format.toUpperCase()} 需要二进制内容（base64）`)
+    return parseWrongImportByFormat(format, { buffer, fileName: input.fileName })
+  }
+
+  const raw = input.raw?.trim() ? input.raw : buffer ? buffer.toString('utf8') : ''
+  if (!raw.trim()) throw new Error('文件内容为空')
+  return parseWrongImportByFormat(format, { raw, fileName: input.fileName })
+}
+
+export async function previewWrongImport(
+  input: WrongImportSourceInput
+): Promise<WrongBookImportPreview> {
+  const parsed = await parseWrongImportSource(input)
   const preview = parsed.questions.slice(0, 5).map(previewRow)
   return {
     kind: 'wrong-questions',
@@ -163,18 +188,21 @@ export function previewWrongImport(
   }
 }
 
-export function commitWrongImport(input: {
+/** @deprecated Prefer previewWrongImport({ raw, fileName }) — kept for call-site migration */
+export async function previewWrongImportRaw(raw: string, fileName: string): Promise<WrongBookImportPreview> {
+  return previewWrongImport({ raw, fileName })
+}
+
+export async function commitWrongImport(input: {
   userId: number
-  raw: string
   fileName: string
+  format?: WrongImportFileFormat
+  raw?: string
+  base64?: string
   defaultSubjectId?: number
   defaultGrade?: number
-  format?: WrongImportFormatHint | null
-}): WrongBookImportResult {
-  const parsed = parseWrongImport(input.raw, {
-    fileName: input.fileName,
-    format: input.format
-  })
+}): Promise<WrongBookImportResult> {
+  const parsed = await parseWrongImportSource(input)
   const db = getDb()
   const subjects = db
     .prepare("SELECT id, name FROM bank.subject WHERE stage = 'primary'")
