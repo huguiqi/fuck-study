@@ -52,10 +52,13 @@ import type {
   AiProviderOverride,
   UserAiProviderView,
   WrongBookAddInput,
+  WrongBookAddResult,
   WrongBookAiDraft,
   WrongBookAiStatus,
+  WrongBookDuplicateHit,
   WrongBookFilter,
   WrongBookImportInput,
+  WrongBookImportParseResult,
   WrongBookImportPreview,
   WrongBookImportResult,
   WrongBookItem,
@@ -217,7 +220,14 @@ export const examApi = {
 
 export const wrongApi = {
   page: (filter: WrongBookFilter) => invoke<WrongBookPage>(IPC.wrongPage, filter),
-  add: (input: WrongBookAddInput) => invoke<WrongBookItem>(IPC.wrongAdd, input),
+  add: (input: WrongBookAddInput) => invoke<WrongBookAddResult>(IPC.wrongAdd, input),
+  findDuplicate: (input: {
+    subjectId: number
+    grade: number
+    type?: WrongBookAddInput['type']
+    stem: string
+    options?: unknown
+  }) => invoke<WrongBookDuplicateHit | null>(IPC.wrongFindDuplicate, input),
   importPreview: (
     rawOrInput: string | { fileName: string; raw?: string; base64?: string; format?: WrongBookImportInput['format'] },
     fileName?: string,
@@ -229,6 +239,13 @@ export const wrongApi = {
         : rawOrInput
     return invoke<WrongBookImportPreview>(IPC.wrongImportPreview, payload)
   },
+  /** 闸门：完整解析草稿（含图），不落库 */
+  importParse: (input: {
+    fileName: string
+    raw?: string
+    base64?: string
+    format?: WrongBookImportInput['format']
+  }) => invoke<WrongBookImportParseResult>(IPC.wrongImportParse, input),
   importCommit: (input: WrongBookImportInput) =>
     invoke<WrongBookImportResult>(IPC.wrongImportCommit, input),
   aiStatus: (userId?: number) =>

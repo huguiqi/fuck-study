@@ -1,10 +1,20 @@
 import { getDb } from '../connection'
 import { CUSTOM_QUESTION_ID_BASE } from '../../../shared/constants'
-import { createQuestion, mapQuestion, type QuestionRow } from './question.repo'
+import {
+  findDuplicateQuestion,
+  getQuestion,
+  linkOrInsertQuestion,
+  mapQuestion,
+  type QuestionRow
+} from './question.repo'
 import { markWrong } from './session.shared'
+import { archiveQuestionKnowledge, resolveKnowledgeForArchive } from './knowledge-archive.repo'
+import { applyQuestionMediaAssets } from './question-media.repo'
 import type {
   QuestionAnswer,
   WrongBookAddInput,
+  WrongBookAddResult,
+  WrongBookDuplicateHit,
   WrongBookFilter,
   WrongBookItem,
   WrongBookPage
@@ -88,42 +98,20 @@ export function pageWrongBook(filter: WrongBookFilter): WrongBookPage {
   return { items, total }
 }
 
-export function addWrongEntry(input: WrongBookAddInput): WrongBookItem {
-  const type = input.type ?? 'short_answer'
-  const answer: QuestionAnswer =
-    input.answer === undefined || input.answer === null
-      ? type === 'short_answer'
-        ? { reference: '', keywords: [] }
-        : ''
-      : input.answer
-
-  const question = createQuestion({
-    subjectId: input.subjectId,
-    grade: input.grade,
-    knowledgeId: input.knowledgeId ?? null,
-    type,
-    difficulty: input.difficulty ?? 2,
-    stem: input.stem,
-    options: input.options,
-    answer,
-    solution: input.solution ?? null,
-    source: input.source?.trim() || '错题本录入',
-    score: input.score ?? 2
-  })
-
-  markWrong(input.userId, question.id)
-
+function loadWrongBookItem(userId: number, questionId: number): WrongBookItem {
   const row = getDb()
     .prepare(
       `SELECT wb.id AS wb_id, wb.wrong_count, wb.last_wrong_at, wb.mastered
        FROM wrong_book wb
        WHERE wb.user_id = ? AND wb.question_id = ?`
     )
-    .get(input.userId, question.id) as
+    .get(userId, questionId) as
     | { wb_id: number; wrong_count: number; last_wrong_at: string; mastered: number }
     | undefined
 
   if (!row) throw new Error('写入错题本失败')
+  const question = getQuestion(questionId)
+  if (!question) throw new Error('题目不存在')
 
   return {
     id: row.wb_id,
@@ -132,6 +120,93 @@ export function addWrongEntry(input: WrongBookAddInput): WrongBookItem {
     lastWrongAt: row.last_wrong_at,
     mastered: Boolean(row.mastered)
   }
+}
+
+/**
+ * link-or-insert + markWrong。
+ * - existingQuestionId：选择已有题
+ * - 否则规范化 fingerprint 查重 → link | create
+ * - knowledgePoints chips → 主 knowledge_id + SP-18 join 钩子
+ * - media：link 时空资产补全（列就绪时）
+ */
+export function addWrongEntry(input: WrongBookAddInput): WrongBookAddResult {
+  const type = input.type ?? 'short_answer'
+  const answer: QuestionAnswer =
+    input.answer === undefined || input.answer === null
+      ? type === 'short_answer'
+        ? { reference: '', keywords: [] }
+        : ''
+      : input.answer
+
+  const knowledge = resolveKnowledgeForArchive({
+    subjectId: input.subjectId,
+    grade: input.grade,
+    knowledgeId: input.knowledgeId,
+    knowledgePoints: input.knowledgePoints
+  })
+
+  let linkMode: WrongBookAddResult['linkMode'] = 'created'
+  let questionId: number
+
+  if (input.existingQuestionId) {
+    const existing = getQuestion(input.existingQuestionId)
+    if (!existing) throw new Error('所选题目不存在')
+    questionId = existing.id
+    linkMode = 'explicit'
+    applyQuestionMediaAssets(questionId, input.media ?? null, 'link')
+  } else {
+    const { question, linked } = linkOrInsertQuestion({
+      subjectId: input.subjectId,
+      grade: input.grade,
+      knowledgeId: knowledge.primaryKnowledgeId,
+      type,
+      difficulty: input.difficulty ?? 2,
+      stem: input.stem,
+      options: input.options,
+      answer,
+      solution: input.solution ?? null,
+      source: input.source?.trim() || '错题本录入',
+      score: input.score ?? 2
+    })
+    questionId = question.id
+    linkMode = linked ? 'fingerprint' : 'created'
+    applyQuestionMediaAssets(questionId, input.media ?? null, linked ? 'link' : 'create')
+
+    // 指纹 link 时若题上尚无 knowledge_id 且本次有主标签，可补主标签（不覆盖已有）
+    if (linked && knowledge.primaryKnowledgeId != null && question.knowledgeId == null) {
+      getDb()
+        .prepare(
+          `UPDATE bank.question SET knowledge_id = ?, updated_at = datetime('now','localtime') WHERE id = ? AND knowledge_id IS NULL`
+        )
+        .run(knowledge.primaryKnowledgeId, questionId)
+    }
+  }
+
+  archiveQuestionKnowledge(questionId, knowledge)
+  markWrong(input.userId, questionId)
+
+  const item = loadWrongBookItem(input.userId, questionId)
+  return {
+    ...item,
+    linked: linkMode !== 'created',
+    linkMode
+  }
+}
+
+export function findWrongDuplicate(input: {
+  subjectId: number
+  grade: number
+  type?: string
+  stem: string
+  options?: unknown
+}): WrongBookDuplicateHit | null {
+  return findDuplicateQuestion({
+    subjectId: input.subjectId,
+    grade: input.grade,
+    type: input.type ?? 'short_answer',
+    stem: input.stem,
+    options: input.options
+  })
 }
 
 export function setMastered(userId: number, id: number, mastered: boolean): void {

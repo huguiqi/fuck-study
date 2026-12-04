@@ -279,12 +279,28 @@ export interface WrongBookItem {
   mastered: boolean
 }
 
-/** 错题本直接录入：先建题再 markWrong */
+/** 题目图像载荷（逻辑字段；落库由 SP-18 media 切片负责） */
+export interface QuestionMediaPayload {
+  originalImage?: string | null
+  hasFigure?: boolean | null
+  figureSvg?: string | null
+  figureImage?: string | null
+  figureUploadImage?: string | null
+  figureSource?: 'svg' | 'image' | 'upload' | null
+  figureScale?: number | null
+  figureAlign?: 'left' | 'center' | 'right' | null
+  analysisFigureSvg?: string | null
+}
+
+/** 错题本直接录入：link-or-insert 再建 markWrong */
 export interface WrongBookAddInput {
   userId: number
   subjectId: number
   grade: number
+  /** 主知识点（knowledge_id = tag） */
   knowledgeId?: number | null
+  /** 校验 chips；归档时解析主 knowledge_id，并钩子挂接多 KP（SP-18 join） */
+  knowledgePoints?: string[]
   type?: QuestionType
   difficulty?: number
   stem: string
@@ -293,6 +309,29 @@ export interface WrongBookAddInput {
   solution?: string | null
   source?: string | null
   score?: number
+  /** 选择已有题：显式 link，跳过 fingerprint create */
+  existingQuestionId?: number | null
+  /** 图像资产；link 时空资产补全，create 时交给 media 钩子 */
+  media?: QuestionMediaPayload | null
+}
+
+/** addWrongEntry 结果：区分新建 / 指纹命中 link / 显式选择已有题 */
+export interface WrongBookAddResult extends WrongBookItem {
+  linked: boolean
+  /** create | fingerprint-link | explicit-link */
+  linkMode: 'created' | 'fingerprint' | 'explicit'
+}
+
+/** 指纹查重候选 */
+export interface WrongBookDuplicateHit {
+  questionId: number
+  stem: string
+  subjectId: number
+  grade: number
+  type: QuestionType
+  knowledgeId: number | null
+  knowledgeName?: string | null
+  source: string | null
 }
 
 /** AI 识别/解题后的校对草稿（入本前人工确认） */
@@ -308,6 +347,14 @@ export interface WrongBookAiDraft {
   source?: string
   wrongAnswerText?: string
   mistakeAnalysis?: string
+  /** 导入/识图带入的图像资产（确认前可预览） */
+  media?: QuestionMediaPayload | null
+  /** 策略 (b)：已有完整答析跳过 AI，仍须人工确认 */
+  skippedAi?: boolean
+  /** 批量闸门中的序号（文件导入） */
+  gateIndex?: number
+  /** 选择已有题预填 */
+  existingQuestionId?: number | null
 }
 
 export interface WrongBookAiStatus {
@@ -423,6 +470,31 @@ export interface WrongBookImportPreview {
   preview: Record<string, unknown>[]
   columns: string[]
   warnings: string[]
+}
+
+/** 闸门用：完整解析草稿（含图字段），不落库 */
+export interface WrongBookImportParseResult {
+  kind: 'wrong-questions'
+  format: WrongBookImportDetectedFormat
+  warnings: string[]
+  errors: { index: number; message: string }[]
+  questions: Array<{
+    stem: string
+    answer?: string
+    solution?: string
+    subject?: string
+    gradeSemester?: string
+    source?: string
+    questionType?: string
+    difficultyStars?: number
+    knowledgePoints?: string[]
+    images?: { dataUrl: string; alt?: string }[]
+    figureSvg?: string
+    figureImage?: string
+    figureSource?: 'svg' | 'image' | 'upload'
+    /** 策略 (b)：可跳过 AI */
+    skipAi: boolean
+  }>
 }
 
 export interface WrongBookImportResult {

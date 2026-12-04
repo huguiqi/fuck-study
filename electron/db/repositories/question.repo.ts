@@ -1,12 +1,14 @@
 import { createHash } from 'node:crypto'
 import { getDb } from '../connection'
 import { CUSTOM_QUESTION_ID_BASE } from '../../../shared/constants'
+import { fingerprintMaterial } from '../../../shared/fingerprint'
 import type {
   NewQuestion,
   Question,
   QuestionFilter,
   QuestionPage,
-  QuestionType
+  QuestionType,
+  WrongBookDuplicateHit
 } from '../../../shared/types'
 
 export interface QuestionRow {
@@ -68,10 +70,88 @@ export function fingerprintOf(input: {
   stem: string
   options?: unknown
 }): string {
-  const optionsKey = input.options === undefined ? '' : JSON.stringify(input.options)
-  return createHash('sha1')
-    .update(`${input.subjectId}|${input.grade}|${input.type}|${input.stem.trim()}|${optionsKey}`)
-    .digest('hex')
+  return createHash('sha1').update(fingerprintMaterial(input)).digest('hex')
+}
+
+export function findQuestionIdByFingerprint(fingerprint: string): number | null {
+  const row = getDb()
+    .prepare('SELECT id FROM bank.question WHERE fingerprint = ?')
+    .get(fingerprint) as { id: number } | undefined
+  return row?.id ?? null
+}
+
+export function findDuplicateQuestion(input: {
+  subjectId: number
+  grade: number
+  type: string
+  stem: string
+  options?: unknown
+}): WrongBookDuplicateHit | null {
+  const fingerprint = fingerprintOf(input)
+  const row = getDb()
+    .prepare(
+      `SELECT q.id, q.stem, q.subject_id, q.grade, q.type, q.knowledge_id, q.source,
+              k.name AS knowledge_name
+       FROM bank.question q
+       LEFT JOIN bank.knowledge_point k ON k.id = q.knowledge_id
+       WHERE q.fingerprint = ?`
+    )
+    .get(fingerprint) as
+    | {
+        id: number
+        stem: string
+        subject_id: number
+        grade: number
+        type: string
+        knowledge_id: number | null
+        source: string | null
+        knowledge_name: string | null
+      }
+    | undefined
+  if (!row) return null
+  return {
+    questionId: row.id,
+    stem: row.stem,
+    subjectId: row.subject_id,
+    grade: row.grade,
+    type: row.type as QuestionType,
+    knowledgeId: row.knowledge_id,
+    knowledgeName: row.knowledge_name,
+    source: row.source
+  }
+}
+
+/**
+ * link-or-insert：指纹命中则返回已有题；否则 create。
+ * UNIQUE 竞态时回查 fingerprint。
+ */
+export function linkOrInsertQuestion(input: NewQuestion): { question: Question; linked: boolean } {
+  const fingerprint = fingerprintOf({
+    subjectId: input.subjectId,
+    grade: input.grade,
+    type: input.type,
+    stem: input.stem,
+    options: input.options ?? undefined
+  })
+  const existingId = findQuestionIdByFingerprint(fingerprint)
+  if (existingId) {
+    const question = getQuestion(existingId)
+    if (question) return { question, linked: true }
+  }
+
+  try {
+    return { question: createQuestion(input), linked: false }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : ''
+    if (message.includes('UNIQUE')) {
+      const again = findQuestionIdByFingerprint(fingerprint)
+      if (again) {
+        const question = getQuestion(again)
+        if (question) return { question, linked: true }
+      }
+    }
+    throw error
+  }
 }
 
 function buildWhere(filter: QuestionFilter): { sql: string; params: unknown[] } {

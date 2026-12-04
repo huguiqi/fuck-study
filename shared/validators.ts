@@ -138,11 +138,27 @@ export const wrongFilterSchema = z.object({
   pageSize: z.number().int().min(1).max(100).optional()
 })
 
+const questionMediaSchema = z
+  .object({
+    originalImage: z.string().max(8_000_000).nullable().optional(),
+    hasFigure: z.boolean().nullable().optional(),
+    figureSvg: z.string().max(500_000).nullable().optional(),
+    figureImage: z.string().max(8_000_000).nullable().optional(),
+    figureUploadImage: z.string().max(8_000_000).nullable().optional(),
+    figureSource: z.enum(['svg', 'image', 'upload']).nullable().optional(),
+    figureScale: z.number().min(10).max(200).nullable().optional(),
+    figureAlign: z.enum(['left', 'center', 'right']).nullable().optional(),
+    analysisFigureSvg: z.string().max(500_000).nullable().optional()
+  })
+  .optional()
+  .nullable()
+
 export const wrongAddSchema = z.object({
   userId: z.number().int().positive(),
   subjectId: z.number().int().positive(),
   grade: z.number().int().min(1).max(12),
   knowledgeId: z.number().int().positive().nullable().optional(),
+  knowledgePoints: z.array(z.string().trim().min(1).max(200)).max(100).optional(),
   type: questionTypeSchema.optional(),
   difficulty: z.number().int().min(1).max(3).optional(),
   stem: z.string().trim().min(1, '题干不能为空').max(20000),
@@ -150,12 +166,33 @@ export const wrongAddSchema = z.object({
   answer: z.unknown().optional(),
   solution: z.string().max(50000).nullable().optional(),
   source: z.string().max(200).nullable().optional(),
-  score: z.number().min(0).max(100).optional()
+  score: z.number().min(0).max(100).optional(),
+  existingQuestionId: z.number().int().positive().nullable().optional(),
+  media: questionMediaSchema
+})
+
+export const wrongFindDuplicateSchema = z.object({
+  subjectId: z.number().int().positive(),
+  grade: z.number().int().min(1).max(12),
+  type: questionTypeSchema.optional(),
+  stem: z.string().trim().min(1).max(20000),
+  options: z.unknown().optional()
 })
 
 export const wrongImportFormatHintSchema = z.enum(['json', 'csv', 'md', 'xlsx', 'docx'])
 
 /** Preview: text via raw, binary via base64; format optional (sniff fileName). */
+const wrongImportSourceRefine = (
+  value: { raw?: string; base64?: string },
+  ctx: z.RefinementCtx
+): void => {
+  const hasRaw = typeof value.raw === 'string' && value.raw.trim().length > 0
+  const hasBase64 = typeof value.base64 === 'string' && value.base64.length > 0
+  if (!hasRaw && !hasBase64) {
+    ctx.addIssue({ code: 'custom', message: '文件内容为空', path: ['raw'] })
+  }
+}
+
 export const wrongImportPreviewSchema = z
   .object({
     fileName: z.string().min(1),
@@ -163,13 +200,10 @@ export const wrongImportPreviewSchema = z
     raw: z.string().optional(),
     base64: z.string().optional()
   })
-  .superRefine((value, ctx) => {
-    const hasRaw = typeof value.raw === 'string' && value.raw.trim().length > 0
-    const hasBase64 = typeof value.base64 === 'string' && value.base64.length > 0
-    if (!hasRaw && !hasBase64) {
-      ctx.addIssue({ code: 'custom', message: '文件内容为空', path: ['raw'] })
-    }
-  })
+  .superRefine(wrongImportSourceRefine)
+
+/** 与 preview 同载荷；返回完整草稿供 AI 闸门 */
+export const wrongImportParseSchema = wrongImportPreviewSchema
 
 export const wrongImportCommitSchema = z
   .object({
@@ -181,13 +215,7 @@ export const wrongImportCommitSchema = z
     defaultSubjectId: z.number().int().positive().optional(),
     defaultGrade: z.number().int().min(1).max(12).optional()
   })
-  .superRefine((value, ctx) => {
-    const hasRaw = typeof value.raw === 'string' && value.raw.trim().length > 0
-    const hasBase64 = typeof value.base64 === 'string' && value.base64.length > 0
-    if (!hasRaw && !hasBase64) {
-      ctx.addIssue({ code: 'custom', message: '文件内容为空', path: ['raw'] })
-    }
-  })
+  .superRefine(wrongImportSourceRefine)
 
 export const wrongAnalyzeImageSchema = z.object({
   imageBase64: z.string().min(32, '图片数据为空'),

@@ -9,6 +9,12 @@ export const WRONG_NOTEBOOK_VERSION = 1
 export const MAX_WRONG_IMPORT_QUESTIONS = 5000
 export const MAX_WRONG_IMPORT_TEXT = 20000
 export const MAX_WRONG_IMPORT_ANALYSIS = 50000
+/** 单题图片数量上限（对齐 WN） */
+export const MAX_WRONG_IMPORT_IMAGES = 10
+/** 单张图片 dataUrl 长度上限（约 5MB base64 文本） */
+export const MAX_WRONG_IMPORT_IMAGE_DATA_URL = 5 * 1024 * 1024
+/** 配图 SVG 长度上限（宽松） */
+export const MAX_WRONG_IMPORT_FIGURE_SVG = 500_000
 
 /** 调用方可显式指定；xlsx/docx 留给 U3，本切片会报未支持 */
 export type WrongImportFormatHint = 'json' | 'csv' | 'md' | 'xlsx' | 'docx'
@@ -24,6 +30,13 @@ export type WrongImportDetectedFormat =
   | 'xlsx'
   | 'docx'
 
+export type WrongImportFigureSource = 'svg' | 'image' | 'upload'
+
+export interface WrongImportImage {
+  dataUrl: string
+  alt?: string
+}
+
 export interface WrongImportDraft {
   stem: string
   answer?: string
@@ -34,6 +47,11 @@ export interface WrongImportDraft {
   questionType?: string
   difficultyStars?: number
   knowledgePoints?: string[]
+  /** 交换 JSON images[]；多图由 UI/合成层纵向合成 originalImage */
+  images?: WrongImportImage[]
+  figureSvg?: string
+  figureImage?: string
+  figureSource?: WrongImportFigureSource
 }
 
 export interface WrongImportParseResult {
@@ -70,6 +88,69 @@ function normalizeStars(value: unknown): number | undefined {
   const num = typeof value === 'number' ? value : Number(String(value).trim())
   if (!Number.isInteger(num) || num < 1 || num > 5) return undefined
   return num
+}
+
+const IMAGE_DATA_URL_PATTERN = /^data:image\/(png|jpeg|webp);base64,/i
+
+function normalizeImages(
+  value: unknown,
+  index: number
+): { images: WrongImportImage[] } | { error: string } {
+  if (value === undefined || value === null) return { images: [] }
+  if (!Array.isArray(value)) return { error: `第 ${index + 1} 题：images 不是数组` }
+  const images: WrongImportImage[] = []
+  for (let i = 0; i < value.length && images.length < MAX_WRONG_IMPORT_IMAGES; i++) {
+    const item = value[i]
+    if (!item || typeof item !== 'object' || Array.isArray(item)) {
+      return { error: `第 ${index + 1} 题：images[${i}] 结构不正确` }
+    }
+    const row = item as Record<string, unknown>
+    const dataUrl = typeof row.dataUrl === 'string' ? row.dataUrl.trim() : ''
+    if (!dataUrl) continue
+    if (!IMAGE_DATA_URL_PATTERN.test(dataUrl)) {
+      return { error: `第 ${index + 1} 题：images[${i}] 仅支持 png/jpeg/webp data URL` }
+    }
+    if (dataUrl.length > MAX_WRONG_IMPORT_IMAGE_DATA_URL) {
+      return { error: `第 ${index + 1} 题：images[${i}] 过大` }
+    }
+    const alt = optionalString(row.alt, 200)
+    images.push(alt ? { dataUrl, alt } : { dataUrl })
+  }
+  return { images }
+}
+
+function normalizeFigureFields(
+  row: Record<string, unknown>,
+  index: number
+):
+  | { figureSvg?: string; figureImage?: string; figureSource?: WrongImportFigureSource }
+  | { error: string } {
+  const out: {
+    figureSvg?: string
+    figureImage?: string
+    figureSource?: WrongImportFigureSource
+  } = {}
+
+  const figureSvg = optionalString(row.figureSvg, MAX_WRONG_IMPORT_FIGURE_SVG)
+  if (figureSvg) out.figureSvg = figureSvg
+
+  const figureImage = optionalString(row.figureImage, MAX_WRONG_IMPORT_IMAGE_DATA_URL)
+  if (figureImage) {
+    if (!IMAGE_DATA_URL_PATTERN.test(figureImage)) {
+      return { error: `第 ${index + 1} 题：figureImage 仅支持 png/jpeg/webp data URL` }
+    }
+    out.figureImage = figureImage
+  }
+
+  const rawSource = row.figureSource
+  if (rawSource === 'svg' || rawSource === 'image' || rawSource === 'upload') {
+    // 交换格式 upload 导出时常映射为 image；入库仍保留 upload 语义供 UI
+    out.figureSource = rawSource
+  } else if (rawSource !== undefined && rawSource !== null && rawSource !== '') {
+    return { error: `第 ${index + 1} 题：figureSource 无效` }
+  }
+
+  return out
 }
 
 function normalizeOne(raw: unknown, index: number): { draft: WrongImportDraft } | { error: string } {
@@ -114,6 +195,16 @@ function normalizeOne(raw: unknown, index: number): { draft: WrongImportDraft } 
 
   const knowledge = normalizeKnowledge(row.knowledgePoints ?? row.knowledge)
   if (knowledge) draft.knowledgePoints = knowledge
+
+  const imagesResult = normalizeImages(row.images, index)
+  if ('error' in imagesResult) return imagesResult
+  if (imagesResult.images.length > 0) draft.images = imagesResult.images
+
+  const figureResult = normalizeFigureFields(row, index)
+  if ('error' in figureResult) return figureResult
+  if (figureResult.figureSvg) draft.figureSvg = figureResult.figureSvg
+  if (figureResult.figureImage) draft.figureImage = figureResult.figureImage
+  if (figureResult.figureSource) draft.figureSource = figureResult.figureSource
 
   return { draft }
 }

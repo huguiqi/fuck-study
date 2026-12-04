@@ -1,13 +1,22 @@
 import { getDb } from './connection'
-import { createQuestion, fingerprintOf } from './repositories/question.repo'
+import { linkOrInsertQuestion } from './repositories/question.repo'
 import { markWrong } from './repositories/session.shared'
+import { resolveKnowledgeForArchive, archiveQuestionKnowledge } from './repositories/knowledge-archive.repo'
+import { applyQuestionMediaAssets } from './repositories/question-media.repo'
 import type { WrongImportDraft, WrongImportParseResult } from '../../shared/wrong-question-format'
 import {
   isBinaryWrongImportFormat,
   resolveWrongImportFormat,
   type WrongImportFileFormat
 } from '../../shared/wrong-import-contract'
-import type { QuestionAnswer, QuestionType, WrongBookImportPreview, WrongBookImportResult } from '../../shared/types'
+import { shouldSkipAiForImportDraft } from '../../shared/wrong-gate'
+import type {
+  QuestionAnswer,
+  QuestionType,
+  WrongBookImportParseResult,
+  WrongBookImportPreview,
+  WrongBookImportResult
+} from '../../shared/types'
 import { parseWrongImportByFormat } from './importers/wrong-format-registry'
 
 const TYPE_ALIASES: Record<string, QuestionType> = {
@@ -131,14 +140,9 @@ function resolveSubjectId(
   throw new Error('缺少学科：请在导入时选择默认学科，或在 JSON 中提供 subject')
 }
 
-function findQuestionIdByFingerprint(fingerprint: string): number | null {
-  const row = getDb()
-    .prepare('SELECT id FROM bank.question WHERE fingerprint = ?')
-    .get(fingerprint) as { id: number } | undefined
-  return row?.id ?? null
-}
-
 function previewRow(draft: WrongImportDraft): Record<string, unknown> {
+  const imageCount = draft.images?.length ?? 0
+  const hasFigure = Boolean(draft.figureSvg || draft.figureImage)
   return {
     stem: draft.stem.slice(0, 80),
     subject: draft.subject ?? '',
@@ -147,7 +151,10 @@ function previewRow(draft: WrongImportDraft): Record<string, unknown> {
     answer: draft.answer ?? '',
     solution: draft.solution ? draft.solution.slice(0, 40) : '',
     source: draft.source ?? '',
-    knowledge: draft.knowledgePoints?.join('、') ?? ''
+    knowledge: draft.knowledgePoints?.join('、') ?? '',
+    images: imageCount > 0 ? `${imageCount}张` : '',
+    figure: hasFigure ? '有' : '',
+    skipAi: shouldSkipAiForImportDraft(draft) ? '可跳过AI' : '需AI'
   }
 }
 
@@ -183,8 +190,49 @@ export async function previewWrongImport(
     format: parsed.format,
     total: parsed.questions.length,
     preview,
-    columns: ['stem', 'subject', 'grade', 'type', 'answer', 'solution', 'source', 'knowledge'],
+    columns: [
+      'stem',
+      'subject',
+      'grade',
+      'type',
+      'answer',
+      'solution',
+      'source',
+      'knowledge',
+      'images',
+      'figure',
+      'skipAi'
+    ],
     warnings: [...parsed.warnings, ...parsed.errors.map((item) => item.message)].slice(0, 20)
+  }
+}
+
+/** 闸门：完整草稿（含 images/figure*），不落库；标记策略 (b) skipAi */
+export async function parseWrongImportForGate(
+  input: WrongImportSourceInput
+): Promise<WrongBookImportParseResult> {
+  const parsed = await parseWrongImportSource(input)
+  return {
+    kind: 'wrong-questions',
+    format: parsed.format,
+    warnings: parsed.warnings,
+    errors: parsed.errors,
+    questions: parsed.questions.map((draft) => ({
+      stem: draft.stem,
+      answer: draft.answer,
+      solution: draft.solution,
+      subject: draft.subject,
+      gradeSemester: draft.gradeSemester,
+      source: draft.source,
+      questionType: draft.questionType,
+      difficultyStars: draft.difficultyStars,
+      knowledgePoints: draft.knowledgePoints,
+      images: draft.images,
+      figureSvg: draft.figureSvg,
+      figureImage: draft.figureImage,
+      figureSource: draft.figureSource,
+      skipAi: shouldSkipAiForImportDraft(draft)
+    }))
   }
 }
 
@@ -214,6 +262,10 @@ export async function commitWrongImport(input: {
   let linked = 0
   const errors: string[] = []
 
+  /**
+   * 直写路径仍用 link-or-insert（兼容旧调用）。
+   * UI 闸门应走 parseWrongImportForGate → 人工确认 → wrong:add。
+   */
   parsed.questions.forEach((draft, index) => {
     try {
       const subjectId = resolveSubjectId(draft.subject, input.defaultSubjectId, subjectByName)
@@ -222,49 +274,39 @@ export async function commitWrongImport(input: {
       const difficulty = mapDifficulty(draft.difficultyStars)
       const answer = buildAnswer(type, draft.answer)
       const options = null
-      const fingerprint = fingerprintOf({
+      const knowledge = resolveKnowledgeForArchive({
         subjectId,
         grade,
-        type,
-        stem: draft.stem,
-        options
+        knowledgePoints: draft.knowledgePoints
       })
 
-      let questionId = findQuestionIdByFingerprint(fingerprint)
-      if (questionId) {
-        markWrong(input.userId, questionId)
-        linked += 1
-        return
-      }
+      const { question, linked: wasLinked } = linkOrInsertQuestion({
+        subjectId,
+        grade,
+        knowledgeId: knowledge.primaryKnowledgeId,
+        type,
+        difficulty,
+        stem: draft.stem,
+        options,
+        answer,
+        solution: draft.solution ?? null,
+        score: 2,
+        source: draft.source?.trim() || `错题导入:${input.fileName}`
+      })
 
-      try {
-        const question = createQuestion({
-          subjectId,
-          grade,
-          type,
-          difficulty,
-          stem: draft.stem,
-          options,
-          answer,
-          solution: draft.solution ?? null,
-          score: 2,
-          source: draft.source?.trim() || `错题导入:${input.fileName}`
-        })
-        questionId = question.id
-      } catch (error) {
-        const message = error instanceof Error ? error.message : ''
-        if (message.includes('UNIQUE')) {
-          questionId = findQuestionIdByFingerprint(fingerprint)
-          if (!questionId) throw error
-          markWrong(input.userId, questionId)
-          linked += 1
-          return
-        }
-        throw error
+      const media = {
+        originalImage: draft.images?.[0]?.dataUrl ?? null,
+        figureSvg: draft.figureSvg ?? null,
+        figureImage: draft.figureImage ?? null,
+        figureSource: draft.figureSource ?? null,
+        hasFigure: Boolean(draft.figureSvg || draft.figureImage)
       }
+      applyQuestionMediaAssets(question.id, media, wasLinked ? 'link' : 'create')
+      archiveQuestionKnowledge(question.id, knowledge)
+      markWrong(input.userId, question.id)
 
-      markWrong(input.userId, questionId)
-      inserted += 1
+      if (wasLinked) linked += 1
+      else inserted += 1
     } catch (error) {
       const message = error instanceof Error ? error.message : '未知错误'
       errors.push(`第 ${index + 1} 题：${message}`)

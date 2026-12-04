@@ -45,12 +45,17 @@ import {
 } from './db/repositories/exam.repo'
 import {
   addWrongEntry,
+  findWrongDuplicate,
   pageWrongBook,
   removeWrong,
   setMastered,
   wrongSummary
 } from './db/repositories/wrong.repo'
-import { commitWrongImport, previewWrongImport } from './db/wrong-import'
+import {
+  commitWrongImport,
+  parseWrongImportForGate,
+  previewWrongImport
+} from './db/wrong-import'
 import { aiStatus, analyzeWrongImage, analyzeWrongText } from './ai/wrong-analyze'
 import {
   getUserAiProvider,
@@ -139,12 +144,14 @@ import {
   verifyPinSchema,
   wrongAddSchema,
   wrongFilterSchema,
+  wrongFindDuplicateSchema,
   wrongAnalyzeImageSchema,
   wrongAnalyzeTextSchema,
   wrongAiStatusSchema,
   aiGetUserProviderSchema,
   aiSetUserProviderSchema,
   wrongImportCommitSchema,
+  wrongImportParseSchema,
   wrongImportPreviewSchema
 } from '../shared/validators'
 import { ValidationError } from './errors'
@@ -390,9 +397,24 @@ export function registerIpcHandlers(): void {
     })
   })
 
+  handle(IPC.wrongImportParse, (payload) => {
+    const input = validate(wrongImportParseSchema, payload)
+    return parseWrongImportForGate({
+      fileName: input.fileName,
+      format: input.format,
+      raw: input.raw,
+      base64: input.base64
+    })
+  })
+
   handle(IPC.wrongImportCommit, (payload) => {
     const input = validate(wrongImportCommitSchema, payload)
     return commitWrongImport(input)
+  })
+
+  handle(IPC.wrongFindDuplicate, (payload) => {
+    const input = validate(wrongFindDuplicateSchema, payload)
+    return findWrongDuplicate(input)
   })
 
   handle(IPC.wrongAiStatus, (payload) => {
