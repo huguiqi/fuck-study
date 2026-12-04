@@ -1,7 +1,7 @@
 import { ipcMain, shell } from 'electron'
 import type { ZodType } from 'zod'
 import { IPC } from '../shared/ipc'
-import { parseImportSource, commitImportSource } from './db/import'
+import { parseImportSource, parseImportDrafts, commitImportSource } from './db/import'
 import {
   createUser,
   deleteUser,
@@ -653,6 +653,11 @@ export function registerIpcHandlers(): void {
   handle(IPC.importPreview, (payload) => {
     const input = validate(importPreviewSchema, payload)
     return parseImportSource(input.raw, input.fileName)
+  })
+
+  handle(IPC.importParseDrafts, (payload) => {
+    const input = validate(importPreviewSchema, payload)
+    return parseImportDrafts(input.raw, input.fileName)
   })
 
   handle(IPC.importCommit, (payload) => {

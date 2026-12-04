@@ -123,6 +123,7 @@ export const questionInputSchema = z.object({
   grade: z.number().int().min(1).max(12),
   knowledgeId: z.number().int().positive().nullable().optional(),
   knowledgeIds: z.array(z.number().int().positive()).max(32).optional(),
+  knowledgePoints: z.array(z.string().trim().min(1).max(200)).max(32).optional(),
   type: questionTypeSchema,
   difficulty: z.number().int().min(1).max(3),
   stem: z.string().trim().min(1, '题干不能为空'),
@@ -268,9 +269,6 @@ export const wrongAnalyzeTextSchema = z.object({
   defaultGrade: z.number().int().min(1).max(12).optional(),
   userId: z.number().int().positive().optional()
 })
-
-const figureSourceSchema = z.enum(['svg', 'image', 'upload'])
-const figureAlignSchema = z.enum(['left', 'center', 'right'])
 
 /** 校验页重新解答：题干校正后重生答析；可带回已有图字段与完整 knowledgePoints */
 export const wrongReanswerSchema = z.object({

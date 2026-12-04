@@ -166,6 +166,8 @@ export interface NewQuestion {
   knowledgeId?: number | null
   /** 全部知识点；写入关联表，首个同步到 knowledge_id */
   knowledgeIds?: number[]
+  /** 未解析的 tag 名；create 侧可再匹配 catalog（可选透传） */
+  knowledgePoints?: string[]
   type: QuestionType
   difficulty: number
   stem: string
@@ -174,6 +176,7 @@ export interface NewQuestion {
   solution?: string | null
   score?: number
   source?: string | null
+  /** 图字段：有则透传；列/媒体层由 SP-18 负责 */
   originalImage?: string | null
   hasFigure?: boolean
   figureSvg?: string | null
@@ -310,9 +313,6 @@ export interface WrongBookItem {
   lastWrongAt: string
   mastered: boolean
 }
-
-/** 对齐 SP-18 / wrong-notebook figure-scale（媒体 schema 切片同源） */
-export type { FigureAlign, FigureSource } from './figure-scale'
 
 /** 题目图像载荷（逻辑字段；落库由 SP-18 media 切片负责） */
 export interface QuestionMediaPayload {

@@ -43,8 +43,9 @@ export const admin = {
     'stem：题干',
     'options：选项，用 | 分隔；连线题可填 JSON',
     'answer：答案，单选/判断填序号，多选填 0|2，填空多空用 | 分隔',
-    'solution：解析（可选）',
-    'difficulty：难度 1-3（可选）'
+    'solution：解析（可选；缺答析则逐题 AI）',
+    'difficulty：难度 1-3（可选）',
+    'knowledge / tags：知识点标签，多个用 、或 , 分隔'
   ],
   chooseFile: '选择文件',
   dropHint: '或把 CSV / JSON 文件拖到这里',
@@ -62,8 +63,31 @@ export const admin = {
   templateDownload: '下载 CSV 模板',
   templateFileName: '题库导入模板.csv',
   templateContent:
-    'subject,grade,type,stem,options,answer,solution,difficulty\n数学,3,calculation,计算：24 × 6 = ____,,144,24 × 6 = 144,1\n语文,2,fill,补全成语：画蛇添（____）,,足,画蛇添足,1\n英语,3,single,It is ____ apple.,a|an|the|/,1,apple 以元音音素开头用 an,1',
+    'subject,grade,type,stem,options,answer,solution,difficulty,knowledge\n数学,3,calculation,计算：24 × 6 = ____,,144,24 × 6 = 144,1,数与运算\n语文,2,fill,补全成语：画蛇添（____）,,足,画蛇添足,1,成语俗语\n英语,3,single,It is ____ apple.,a|an|the|/,1,apple 以元音音素开头用 an,1,词汇',
   emptyTitle: '题库还没有内容',
   emptyHint: '点击右上角新增题目，或切换到批量导入。',
-  pageInfo: (page: number, pages: number) => `第 ${page} / ${pages} 页`
+  pageInfo: (page: number, pages: number) => `第 ${page} / ${pages} 页`,
+  gateReviewTitle: 'AI 校验确认',
+  gateAiFilled: '已 AI 解答',
+  gateSkippedAi: '已有答析 · 仍需确认',
+  gateKnowledgeChips: '知识点标签（回车添加）',
+  gateKnowledgePlaceholder: '输入标签后回车',
+  gateKnowledgeHint: 'knowledge_id ≡ tag；可多选，入库写全部标签（主标签取首个）',
+  gateReanswer: '重新解答（根据校正后的题目）',
+  gateReanswerHint: '若题干有误，先改正再点此按钮重新生成答案与解析',
+  gatePreviewStem: '题目预览',
+  gateImagePreview: '原图 / 配图',
+  gateOriginalImage: '整题原图',
+  gateFigureImage: '题内配图',
+  gateAnalysisFigure: '解析配图',
+  gateConfirmSave: '确认入库',
+  gateConfirmNext: '确认并下一题',
+  gateSolving: 'AI 解答中…',
+  gateNeedStem: '请先填写题干，再进行 AI 解答校验',
+  gateNeedAnswer: '请填写答案后再确认入库',
+  gateNeedSolution: '请填写解析后再确认入库',
+  gateBatchProgress: (current: number, total: number) => `校验入库 ${current} / ${total}`,
+  gateStartReview: 'AI 校验后入库',
+  gateImportDesc:
+    '支持 CSV 与 JSON。导入须经 AI 解答→人工确认→入库；已有完整答案+解析可跳过 AI，仍须确认。带图字段随题写入（列就绪时）。'
 }

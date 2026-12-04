@@ -4,7 +4,7 @@
       <div>
         <p class="page-eyebrow">{{ t.nav.groupManage }}</p>
         <h1 class="page-title">{{ t.admin.importTitle }}</h1>
-        <p class="page-desc">{{ t.admin.importDesc }}</p>
+        <p class="page-desc">{{ t.admin.gateImportDesc }}</p>
       </div>
       <Button
         :label="t.common.actions.back"
@@ -20,6 +20,8 @@
         <h2 class="section-title">{{ t.admin.importFieldsTitle }}</h2>
         <ul class="field-list">
           <li v-for="field in t.admin.importFields" :key="field">{{ field }}</li>
+          <li>knowledge / knowledgePoints / tags：知识点标签（可多个）</li>
+          <li>JSON 可带 originalImage / figure* / analysisFigureSvg / images[]</li>
         </ul>
         <Button
           :label="t.admin.templateDownload"
@@ -141,10 +143,10 @@
 
             <Button
               class="full"
-              icon="pi pi-check"
-              :label="importing ? t.admin.importing : t.admin.confirmImport"
+              icon="pi pi-sparkles"
+              :label="importing ? t.admin.gateSolving : t.admin.gateStartReview"
               :loading="importing"
-              @click="confirmImport"
+              @click="startGateImport"
             />
           </div>
 
@@ -154,21 +156,56 @@
         </template>
       </section>
     </div>
+
+    <Dialog
+      v-model:visible="gateVisible"
+      modal
+      :header="gateHeader"
+      :style="{ width: '960px', maxWidth: '96vw' }"
+      :dismissable-mask="false"
+      :draggable="false"
+      @hide="onGateHide"
+    >
+      <div v-if="preparingCurrent" class="loading muted">
+        <i class="pi pi-spin pi-spinner" /> {{ t.admin.gateSolving }}
+      </div>
+      <BankAiReviewPanel
+        v-else-if="currentDraft"
+        :draft="currentDraft"
+        :confirming="savingCurrent"
+        :reanswering="preparingCurrent"
+        :confirm-label="
+          gateIndex + 1 < gateQueue.length ? t.admin.gateConfirmNext : t.admin.gateConfirmSave
+        "
+        @confirm="onGateConfirm"
+        @cancel="gateVisible = false"
+        @reanswer="onGateReanswer"
+      />
+    </Dialog>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import Button from 'primevue/button'
+import Dialog from 'primevue/dialog'
 import Tag from 'primevue/tag'
 import { useToast } from 'primevue/usetoast'
-import { importApi } from '@/api'
+import BankAiReviewPanel from '@/components/admin/BankAiReviewPanel.vue'
+import {
+  createFromGateDraft,
+  prepareGateDraft
+} from '@/composables/useBankGateCreate'
+import { contentApi, importApi } from '@/api'
 import { t } from '@/i18n'
-import type { ImportPreview, ImportResult } from '@shared/types'
+import { useAuthStore } from '@/stores/auth.store'
+import type { BankGateDraft } from '@shared/bank-ai-gate'
+import type { ImportPreview, ImportResult, QuestionType, Subject } from '@shared/types'
 
 const router = useRouter()
 const toast = useToast()
+const auth = useAuthStore()
 
 const fileInput = ref<HTMLInputElement | null>(null)
 const fileName = ref('')
@@ -178,6 +215,21 @@ const result = ref<ImportResult | null>(null)
 const previewing = ref(false)
 const importing = ref(false)
 const dragging = ref(false)
+
+const subjects = ref<Subject[]>([])
+const gateVisible = ref(false)
+const gateQueue = ref<BankGateDraft[]>([])
+const gateIndex = ref(0)
+const currentDraft = ref<BankGateDraft | null>(null)
+const preparingCurrent = ref(false)
+const savingCurrent = ref(false)
+const inserted = ref(0)
+const skipped = ref(0)
+const errors = ref<string[]>([])
+
+const gateHeader = computed(() =>
+  t.admin.gateBatchProgress(Math.min(gateIndex.value + 1, gateQueue.value.length || 1), gateQueue.value.length || 1)
+)
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : t.common.status.error
@@ -237,16 +289,158 @@ async function handleFile(file: File): Promise<void> {
   }
 }
 
-async function confirmImport(): Promise<void> {
+async function ensureSubjects(): Promise<void> {
+  if (subjects.value.length > 0) return
+  subjects.value = await contentApi.subjects()
+}
+
+async function startGateImport(): Promise<void> {
   if (!rawText.value || !fileName.value) return
   importing.value = true
   try {
-    result.value = await importApi.commit(rawText.value, fileName.value)
-    toast.add({ severity: 'success', summary: t.admin.importDone, life: 2600 })
+    await ensureSubjects()
+    const drafts = await importApi.parseDrafts(rawText.value, fileName.value)
+    if (!drafts.length) throw new Error('没有解析到有效题目')
+    gateQueue.value = drafts
+    gateIndex.value = 0
+    inserted.value = 0
+    skipped.value = 0
+    errors.value = []
+    gateVisible.value = true
+    await loadCurrentDraft()
   } catch (error) {
     fail(messageOf(error))
   } finally {
     importing.value = false
+  }
+}
+
+async function loadCurrentDraft(): Promise<void> {
+  const seed = gateQueue.value[gateIndex.value]
+  if (!seed) {
+    finishGate()
+    return
+  }
+  preparingCurrent.value = true
+  currentDraft.value = null
+  try {
+    currentDraft.value = await prepareGateDraft({
+      stem: seed.stem,
+      answerText: seed.answerText,
+      solution: seed.solution,
+      subjectName: seed.subjectName,
+      grade: seed.grade,
+      type: seed.type as QuestionType,
+      difficulty: seed.difficulty,
+      options: seed.options,
+      knowledgePoints: seed.knowledgePoints,
+      source: seed.source ?? '批量导入',
+      userId: auth.currentUser?.id,
+      images: {
+        originalImage: seed.originalImage,
+        hasFigure: seed.hasFigure,
+        figureSvg: seed.figureSvg,
+        figureImage: seed.figureImage,
+        figureUploadImage: seed.figureUploadImage,
+        figureSource: seed.figureSource,
+        figureScale: seed.figureScale,
+        figureAlign: seed.figureAlign,
+        analysisFigureSvg: seed.analysisFigureSvg
+      }
+    })
+    currentDraft.value.subjectId = seed.subjectId
+    currentDraft.value.score = seed.score
+  } catch (error) {
+    errors.value.push(`第 ${gateIndex.value + 1} 题：${messageOf(error)}`)
+    gateIndex.value += 1
+    await loadCurrentDraft()
+  } finally {
+    preparingCurrent.value = false
+  }
+}
+
+async function onGateReanswer(draft: BankGateDraft): Promise<void> {
+  preparingCurrent.value = true
+  try {
+    currentDraft.value = await prepareGateDraft({
+      stem: draft.stem,
+      answerText: '',
+      solution: '',
+      subjectName: draft.subjectName,
+      grade: draft.grade,
+      type: draft.type as QuestionType,
+      difficulty: draft.difficulty,
+      options: draft.options,
+      knowledgePoints: draft.knowledgePoints,
+      source: draft.source ?? '批量导入',
+      userId: auth.currentUser?.id,
+      images: {
+        originalImage: draft.originalImage,
+        hasFigure: draft.hasFigure,
+        figureSvg: draft.figureSvg,
+        figureImage: draft.figureImage,
+        figureUploadImage: draft.figureUploadImage,
+        figureSource: draft.figureSource,
+        figureScale: draft.figureScale,
+        figureAlign: draft.figureAlign,
+        analysisFigureSvg: draft.analysisFigureSvg
+      }
+    })
+  } catch (error) {
+    fail(messageOf(error))
+  } finally {
+    preparingCurrent.value = false
+  }
+}
+
+async function onGateConfirm(draft: BankGateDraft): Promise<void> {
+  savingCurrent.value = true
+  try {
+    await createFromGateDraft(draft, subjects.value)
+    inserted.value += 1
+    gateIndex.value += 1
+    if (gateIndex.value >= gateQueue.value.length) {
+      finishGate()
+      return
+    }
+    await loadCurrentDraft()
+  } catch (error) {
+    const message = messageOf(error)
+    if (message.includes('UNIQUE') || message.includes('fingerprint') || message.includes('已存在')) {
+      skipped.value += 1
+      gateIndex.value += 1
+      if (gateIndex.value >= gateQueue.value.length) {
+        finishGate()
+        return
+      }
+      await loadCurrentDraft()
+    } else {
+      fail(message)
+    }
+  } finally {
+    savingCurrent.value = false
+  }
+}
+
+function finishGate(): void {
+  gateVisible.value = false
+  currentDraft.value = null
+  result.value = {
+    inserted: inserted.value,
+    skipped: skipped.value,
+    errors: errors.value.slice(0, 20)
+  }
+  toast.add({ severity: 'success', summary: t.admin.importDone, life: 2600 })
+}
+
+function onGateHide(): void {
+  if (result.value) return
+  if (inserted.value > 0 || skipped.value > 0 || errors.value.length > 0) {
+    result.value = {
+      inserted: inserted.value,
+      skipped: skipped.value,
+      errors: errors.value.slice(0, 20)
+    }
   }
 }
 
@@ -397,88 +591,77 @@ function downloadTemplate(): void {
   position: sticky;
   top: 0;
   z-index: 1;
-  padding: 8px 10px;
+  background: var(--bg-elevated);
   text-align: left;
-  font-size: 11.5px;
-  font-weight: 600;
-  color: var(--ink-faint);
-  background: var(--bg-raised);
+  padding: 8px 10px;
   border-bottom: 1px solid var(--line);
   white-space: nowrap;
 }
 
 .preview-table td {
-  max-width: 220px;
   padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+  max-width: 180px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  border-bottom: 1px solid var(--line);
-}
-
-.preview-table tr:last-child td {
-  border-bottom: none;
 }
 
 .preview-empty {
   margin-top: 18px;
-  padding: 18px;
   text-align: center;
-  border-radius: var(--radius);
-  line-height: 1.7;
 }
 
 .result-stats {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-  margin-top: 14px;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 12px 0;
 }
 
 .result-tile {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  padding: 12px 16px;
-  border-radius: var(--radius);
+  padding: 12px;
+  border-radius: var(--radius-sm);
   background: var(--bg-sunken);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
   font-size: 12.5px;
-  color: var(--ink-soft);
 }
 
-.result-tile strong {
-  font-size: 24px;
-  color: var(--accent);
+.result-tile .num {
+  font-size: 22px;
+  font-family: var(--font-display);
 }
 
 .result-errors {
-  margin-top: 16px;
+  margin-top: 8px;
 }
 
 .all-clear {
   display: flex;
   align-items: center;
   gap: 6px;
-  margin: 8px 0 0;
-  font-size: 12.5px;
-  color: var(--success);
+  color: var(--ok, #2e7d32);
+  font-size: 13px;
 }
 
 .error-list {
   margin: 8px 0 0;
   padding-left: 18px;
+  font-size: 12.5px;
+  color: var(--ink-soft);
   max-height: 180px;
   overflow: auto;
-  font-size: 12.5px;
-  line-height: 1.75;
-  color: var(--danger);
 }
 
 .actions {
-  margin-top: 20px;
+  margin-top: 14px;
+  display: flex;
+  gap: 8px;
 }
 
-@media (max-width: 1000px) {
+@media (max-width: 860px) {
   .import-grid {
     grid-template-columns: 1fr;
   }

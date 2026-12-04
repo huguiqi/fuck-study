@@ -18,6 +18,7 @@ import {
   type FigureSource
 } from '../../../shared/figure-scale'
 import { mergeEmptyMediaAssets, type QuestionMediaAssets } from '../../../shared/question-media'
+import { normalizeKnowledgeTags, resolveKnowledgeIds } from '../../../shared/bank-ai-gate'
 import type {
   NewQuestion,
   Question,
@@ -103,14 +104,12 @@ function resolvePrimaryKnowledgeId(
   return input.knowledgeId ?? null
 }
 
-function normalizeKnowledgeIds(
-  input: Pick<NewQuestion, 'knowledgeId' | 'knowledgeIds'>
-): number[] {
+/** Resolve knowledgeIds for create/update; also match knowledgePoints tags when ids absent. */
+function normalizeKnowledgeIds(input: NewQuestion): number[] {
   const fromList = (input.knowledgeIds ?? []).filter(
     (id): id is number => Number.isInteger(id) && id > 0
   )
   if (fromList.length > 0) {
-    // 去重保序
     const seen = new Set<number>()
     const unique: number[] = []
     for (const id of fromList) {
@@ -119,6 +118,20 @@ function normalizeKnowledgeIds(
       unique.push(id)
     }
     return unique
+  }
+  const points = normalizeKnowledgeTags(input.knowledgePoints)
+  if (points.length > 0) {
+    try {
+      const catalog = getDb()
+        .prepare(
+          'SELECT id, name FROM bank.knowledge_point WHERE subject_id = ? AND grade = ? ORDER BY sort ASC, id ASC'
+        )
+        .all(input.subjectId, input.grade) as { id: number; name: string }[]
+      const resolved = resolveKnowledgeIds(points, catalog)
+      if (resolved.length > 0) return resolved
+    } catch {
+      // catalog lookup optional
+    }
   }
   if (input.knowledgeId != null && Number.isInteger(input.knowledgeId) && input.knowledgeId > 0) {
     return [input.knowledgeId]

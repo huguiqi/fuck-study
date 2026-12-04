@@ -2,12 +2,22 @@
   <Dialog
     v-model:visible="visible"
     modal
-    :header="form.id ? t.admin.editQuestion : t.admin.newQuestion"
-    :style="{ width: '640px' }"
+    :header="dialogHeader"
+    :style="{ width: isCreateGate ? '920px' : '640px', maxWidth: '96vw' }"
     :dismissable-mask="false"
     :draggable="false"
   >
-    <div class="form-grid">
+    <BankAiReviewPanel
+      v-if="isCreateGate && gateDraft"
+      :draft="gateDraft"
+      :confirming="saving"
+      :reanswering="solving"
+      @confirm="onGateConfirm"
+      @cancel="visible = false"
+      @reanswer="onGateReanswer"
+    />
+
+    <div v-else class="form-grid">
       <label class="field">
         <span>{{ t.admin.formSubject }}</span>
         <Select
@@ -86,9 +96,22 @@
         <InputText v-model="form.score" inputmode="decimal" />
       </label>
     </div>
-    <template #footer>
+
+    <template v-if="!isCreateGate || !gateDraft" #footer>
       <Button :label="t.common.actions.cancel" text @click="visible = false" />
-      <Button :label="t.common.actions.save" :loading="saving" @click="save" />
+      <Button
+        v-if="form.id"
+        :label="t.common.actions.save"
+        :loading="saving"
+        @click="saveEdit"
+      />
+      <Button
+        v-else
+        :label="solving ? t.admin.gateSolving : t.admin.gateStartReview"
+        icon="pi pi-sparkles"
+        :loading="solving"
+        @click="startCreateGate"
+      />
     </template>
   </Dialog>
 </template>
@@ -101,9 +124,16 @@ import InputText from 'primevue/inputtext'
 import Select from 'primevue/select'
 import Textarea from 'primevue/textarea'
 import { useToast } from 'primevue/usetoast'
+import BankAiReviewPanel from '@/components/admin/BankAiReviewPanel.vue'
+import {
+  createFromGateDraft,
+  prepareGateDraft
+} from '@/composables/useBankGateCreate'
 import { contentApi, questionApi } from '@/api'
 import { t } from '@/i18n'
+import { useAuthStore } from '@/stores/auth.store'
 import { ALL_TYPES, GRADE_LABEL } from '@shared/constants'
+import type { BankGateDraft } from '@shared/bank-ai-gate'
 import type {
   KnowledgePoint,
   NewQuestion,
@@ -145,9 +175,12 @@ const emit = defineEmits<{
 }>()
 
 const toast = useToast()
+const auth = useAuthStore()
 
 const saving = ref(false)
+const solving = ref(false)
 const knowledgeTree = ref<KnowledgePoint[]>([])
+const gateDraft = ref<BankGateDraft | null>(null)
 const form = reactive<QuestionForm>(createEmptyForm())
 
 const gradeOptions = [1, 2, 3, 4, 5, 6].map((value) => ({ label: GRADE_LABEL(value), value }))
@@ -162,10 +195,20 @@ const showOptions = computed(
 )
 
 const knowledgeOptions = computed(() => flattenKnowledge(knowledgeTree.value))
+const isCreateGate = computed(() => !form.id)
+const dialogHeader = computed(() => {
+  if (form.id) return t.admin.editQuestion
+  if (gateDraft.value) return t.admin.gateReviewTitle
+  return t.admin.newQuestion
+})
 
 watch(visible, (value) => {
-  if (!value) return
+  if (!value) {
+    gateDraft.value = null
+    return
+  }
   Object.assign(form, props.question ? formFromQuestion(props.question) : createEmptyForm())
+  gateDraft.value = null
   void loadKnowledge()
 })
 
@@ -316,7 +359,105 @@ function textToAnswer(): QuestionAnswer | null {
   return { reference: text, keywords: [] }
 }
 
-async function save(): Promise<void> {
+function subjectNameOf(id: number | null): string | undefined {
+  if (!id) return undefined
+  return props.subjects.find((item) => item.id === id)?.name
+}
+
+async function startCreateGate(): Promise<void> {
+  const stem = form.stem.trim()
+  if (!stem) {
+    fail(t.admin.gateNeedStem)
+    return
+  }
+  if (!form.subjectId) {
+    fail(t.admin.formSubject)
+    return
+  }
+
+  solving.value = true
+  try {
+    const seedPoints =
+      form.knowledgeId != null
+        ? knowledgeOptions.value
+            .filter((item) => item.id === form.knowledgeId)
+            .map((item) => item.label.trim())
+        : []
+
+    gateDraft.value = await prepareGateDraft({
+      stem,
+      answerText: form.answerText,
+      solution: form.solution,
+      subjectName: subjectNameOf(form.subjectId),
+      grade: form.grade,
+      type: form.type,
+      difficulty: form.difficulty,
+      options: textToOptions(),
+      knowledgePoints: seedPoints,
+      source: '题库录入',
+      userId: auth.currentUser?.id
+    })
+    if (form.subjectId) gateDraft.value.subjectId = form.subjectId
+  } catch (error) {
+    fail(messageOf(error))
+  } finally {
+    solving.value = false
+  }
+}
+
+async function onGateReanswer(draft: BankGateDraft): Promise<void> {
+  solving.value = true
+  try {
+    gateDraft.value = await prepareGateDraft({
+      stem: draft.stem,
+      answerText: '',
+      solution: '',
+      subjectName: draft.subjectName ?? subjectNameOf(form.subjectId),
+      grade: draft.grade,
+      type: draft.type as QuestionType,
+      difficulty: draft.difficulty,
+      options: draft.options,
+      knowledgePoints: draft.knowledgePoints,
+      source: draft.source ?? '题库录入',
+      userId: auth.currentUser?.id,
+      images: {
+        originalImage: draft.originalImage,
+        hasFigure: draft.hasFigure,
+        figureSvg: draft.figureSvg,
+        figureImage: draft.figureImage,
+        figureUploadImage: draft.figureUploadImage,
+        figureSource: draft.figureSource,
+        figureScale: draft.figureScale,
+        figureAlign: draft.figureAlign,
+        analysisFigureSvg: draft.analysisFigureSvg
+      }
+    })
+    if (draft.subjectId || form.subjectId) {
+      gateDraft.value.subjectId = draft.subjectId ?? form.subjectId
+    }
+  } catch (error) {
+    fail(messageOf(error))
+  } finally {
+    solving.value = false
+  }
+}
+
+async function onGateConfirm(draft: BankGateDraft): Promise<void> {
+  saving.value = true
+  try {
+    await createFromGateDraft(draft, props.subjects, form.subjectId)
+    visible.value = false
+    gateDraft.value = null
+    toast.add({ severity: 'success', summary: t.admin.saveSuccess, life: 2500 })
+    emit('saved')
+  } catch (error) {
+    fail(messageOf(error))
+  } finally {
+    saving.value = false
+  }
+}
+
+async function saveEdit(): Promise<void> {
   const stem = form.stem.trim()
   if (!stem) {
     fail(t.admin.formStem)
@@ -327,7 +468,7 @@ async function save(): Promise<void> {
     fail(t.admin.formAnswer)
     return
   }
-  if (!form.subjectId) {
+  if (!form.subjectId || !form.id) {
     fail(t.admin.formSubject)
     return
   }
@@ -337,6 +478,7 @@ async function save(): Promise<void> {
     subjectId: form.subjectId,
     grade: form.grade,
     knowledgeId: form.knowledgeId,
+    knowledgeIds: form.knowledgeId != null ? [form.knowledgeId] : [],
     type: form.type,
     difficulty: form.difficulty,
     stem,
@@ -348,8 +490,7 @@ async function save(): Promise<void> {
 
   saving.value = true
   try {
-    if (form.id) await questionApi.update(form.id, input)
-    else await questionApi.create(input)
+    await questionApi.update(form.id, input)
     visible.value = false
     toast.add({ severity: 'success', summary: t.admin.saveSuccess, life: 2500 })
     emit('saved')
