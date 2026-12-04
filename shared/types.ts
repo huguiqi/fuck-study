@@ -821,6 +821,8 @@ export interface StudyWindowApi {
   minimize: () => void
   toggleMaximize: () => void
   close: () => void
+  /** Sync frameless window chrome with light/dark surface (hex #rrggbb). */
+  setBackgroundColor: (color: string) => void
   onMaximizeChange: (callback: (maximized: boolean) => void) => () => void
 }
 

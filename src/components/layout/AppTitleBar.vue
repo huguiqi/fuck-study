@@ -1,6 +1,7 @@
 <template>
-  <header class="titlebar drag-region">
-    <div class="drag-area" />
+  <header class="titlebar">
+    <!-- Keep drag on the spacer only; nesting no-drag under a drag parent is flaky for small dots. -->
+    <div class="drag-area drag-region" />
 
     <div class="controls no-drag">
       <div class="accents">

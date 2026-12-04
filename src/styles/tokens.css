@@ -11,6 +11,24 @@
   --radius-sm: 4px;
   --icon-size: 14px;
   --accent-color: #18181b;
+  /* Fallbacks before data-theme is applied (avoids transparent body → white Electron chrome). */
+  --bg: #f6f6f7;
+  --bg-sunken: #ededf0;
+  --bg-raised: #ffffff;
+  --ink: #18181b;
+  --ink-soft: #52525b;
+  --ink-faint: #a1a1aa;
+  --line: #e8e8ec;
+  --line-strong: #dcdce1;
+  --accent: var(--accent-color, #18181b);
+  --accent-contrast: #ffffff;
+  --accent-soft: color-mix(in srgb, var(--accent) 10%, transparent);
+  --danger: #dc2626;
+  --danger-soft: rgba(220, 38, 38, 0.1);
+  --success: #059669;
+  --success-soft: rgba(5, 150, 105, 0.12);
+  --warn: #d97706;
+  --warn-soft: rgba(217, 119, 6, 0.12);
   --p-primary-50: #f4f4f5;
   --p-primary-100: #e4e4e7;
   --p-primary-200: #d4d4d8;
@@ -25,8 +43,9 @@
 }
 
 [data-theme='light'] {
-  --bg: #f6f6f7;
-  --bg-sunken: #ededf0;
+  /* Accent dots drive a visible surface tint (“换背景色”), not only chrome highlights. */
+  --bg: color-mix(in srgb, var(--accent-color, #18181b) 5%, #f6f6f7);
+  --bg-sunken: color-mix(in srgb, var(--accent-color, #18181b) 7%, #ededf0);
   --bg-raised: #ffffff;
   --ink: #18181b;
   --ink-soft: #52525b;
@@ -45,9 +64,9 @@
 }
 
 [data-theme='dark'] {
-  --bg: #0d0d0f;
-  --bg-sunken: #050506;
-  --bg-raised: #18181b;
+  --bg: color-mix(in srgb, var(--accent-color, #fafafa) 8%, #0d0d0f);
+  --bg-sunken: color-mix(in srgb, var(--accent-color, #fafafa) 5%, #050506);
+  --bg-raised: color-mix(in srgb, var(--accent-color, #fafafa) 9%, #18181b);
   --ink: #fafafa;
   --ink-soft: #d4d4d8;
   --ink-faint: #71717a;
@@ -73,6 +92,7 @@ body,
 #app {
   height: 100%;
   margin: 0;
+  background-color: var(--bg);
 }
 
 body {
@@ -80,7 +100,6 @@ body {
   font-size: 14px;
   font-weight: 300;
   color: var(--ink);
-  background-color: var(--bg);
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
 }

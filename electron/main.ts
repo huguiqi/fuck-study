@@ -26,6 +26,10 @@ function registerWindowControls(): void {
   ipcMain.on('window:close', (event) => {
     BrowserWindow.fromWebContents(event.sender)?.close()
   })
+  ipcMain.on('window:set-background-color', (event, color: unknown) => {
+    if (typeof color !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(color)) return
+    BrowserWindow.fromWebContents(event.sender)?.setBackgroundColor(color)
+  })
 }
 
 function createWindow(): BrowserWindow {
@@ -37,7 +41,7 @@ function createWindow(): BrowserWindow {
     show: false,
     frame: false,
     autoHideMenuBar: true,
-    backgroundColor: '#ffffff',
+    backgroundColor: '#f6f6f7',
     title: '发客刷题平台',
     icon: appIcon(),
     webPreferences: {
