@@ -85,6 +85,57 @@ export function listKnowledgeTree(subjectId: number, grade: number): KnowledgePo
   return roots
 }
 
+/**
+ * 按名称找或建知识点叶子（对齐 WN tag：chips = 选/建叶子）。
+ * 返回去重后的 id 列表；调用方把首个当作主 knowledge_id。
+ */
+export function ensureKnowledgeLeaves(
+  subjectId: number,
+  grade: number,
+  names: string[]
+): { ids: number[]; names: string[] } {
+  const db = getDb()
+  const normalized = [
+    ...new Set(
+      names
+        .map((name) => name.trim())
+        .filter((name) => name.length > 0)
+        .slice(0, 20)
+    )
+  ]
+  if (normalized.length === 0) return { ids: [], names: [] }
+
+  const find = db.prepare(
+    'SELECT id FROM bank.knowledge_point WHERE subject_id = ? AND grade = ? AND name = ? AND parent_id IS NULL LIMIT 1'
+  )
+  const findAny = db.prepare(
+    'SELECT id FROM bank.knowledge_point WHERE subject_id = ? AND grade = ? AND name = ? LIMIT 1'
+  )
+  const insert = db.prepare(
+    'INSERT INTO bank.knowledge_point(subject_id, grade, parent_id, name, sort) VALUES (?, ?, NULL, ?, ?)'
+  )
+  const maxSort = db
+    .prepare(
+      'SELECT COALESCE(MAX(sort), 0) AS m FROM bank.knowledge_point WHERE subject_id = ? AND grade = ?'
+    )
+    .get(subjectId, grade) as { m: number }
+
+  let nextSort = (maxSort?.m ?? 0) + 1
+  const ids: number[] = []
+  for (const name of normalized) {
+    const existing =
+      (find.get(subjectId, grade, name) as { id: number } | undefined) ||
+      (findAny.get(subjectId, grade, name) as { id: number } | undefined)
+    if (existing) {
+      ids.push(existing.id)
+      continue
+    }
+    const result = insert.run(subjectId, grade, name, nextSort++)
+    ids.push(Number(result.lastInsertRowid))
+  }
+  return { ids, names: normalized }
+}
+
 export function knowledgeIdsUnder(subjectId: number, grade: number, ids: number[]): number[] {
   if (ids.length === 0) return []
   const all = getDb()

@@ -321,11 +321,11 @@ export interface WrongBookAddInput {
   grade: number
   /** 主/首个知识点；若同时传 knowledgeIds，以 knowledgeIds[0] 为准（SP-18） */
   knowledgeId?: number | null
-  /** 全部知识点 id；写入 question_knowledge，首个同步 knowledge_id（SP-18） */
+  /** SP-18：全部知识点 id（首个同步 knowledge_id + question_knowledge） */
   knowledgeIds?: number[]
   /**
-   * AI/草稿带来的完整知识点名称列表（≡ WN tags）。
-   * 入库路径：match/create KP leaf → knowledgeIds + primary knowledge_id；须完整透传至 save。
+   * 校验页 chips / AI 名称列表（≡ WN tags）。
+   * 入库路径：match/create KP leaf → knowledgeIds + primary knowledge_id。
    */
   knowledgePoints?: string[]
   type?: QuestionType
@@ -336,7 +336,7 @@ export interface WrongBookAddInput {
   solution?: string | null
   source?: string | null
   score?: number
-  // --- 图字段名对齐 SP-18 Question/NewQuestion；物理列由 media-schema 落库，本切片不改 schema.ts ---
+  /** 可选图字段（草稿带入；落库走 SP-18 media） */
   originalImage?: string | null
   hasFigure?: boolean
   figureSvg?: string | null
@@ -376,9 +376,9 @@ export interface WrongBookAiDraft {
   figureSvg?: string | null
   figureImage?: string | null
   figureUploadImage?: string | null
-  figureSource?: FigureSource
-  figureScale?: number
-  figureAlign?: FigureAlign
+  figureSource?: FigureSource | null
+  figureScale?: number | null
+  figureAlign?: FigureAlign | null
   /** 解析步骤辅助 SVG；不得替代题干配图层 */
   analysisFigureSvg?: string | null
 }

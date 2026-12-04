@@ -277,7 +277,7 @@
     </template>
   </Dialog>
 
-  <WrongBookAddDialog
+  <AiReviewShell
     v-model:visible="reviewVisible"
     :subjects="subjects"
     :user-id="userId"
@@ -309,6 +309,7 @@ import type {
 } from '@shared/types'
 import WrongBookAddDialog from '@/components/wrongbook/WrongBookAddDialog.vue'
 import AiStatusBlock from '@/components/wrongbook/AiStatusBlock.vue'
+import AiReviewShell from '@/components/wrongbook/review/AiReviewShell.vue'
 
 type EntryMode = 'image' | 'text' | 'manual' | 'file'
 

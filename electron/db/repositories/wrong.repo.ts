@@ -1,5 +1,6 @@
 import { getDb } from '../connection'
 import { CUSTOM_QUESTION_ID_BASE } from '../../../shared/constants'
+import { ensureKnowledgeLeaves } from './content.repo'
 import { createQuestion, mapQuestion, type QuestionRow } from './question.repo'
 import { markWrong } from './session.shared'
 import type {
@@ -97,21 +98,20 @@ export function addWrongEntry(input: WrongBookAddInput): WrongBookItem {
         : ''
       : input.answer
 
-  // knowledge_id ≡ WN tags：AI knowledgePoints（完整列表）→ match/create KP leaf → knowledgeIds + primary knowledge_id。
-  // 完整列表经 IPC 带到本函数；写 question_knowledge 由后续切片实现（SP-18 已备表时用 knowledgeIds）。
-  // 图字段名对齐 SP-18（originalImage / figure* / analysisFigureSvg）；物理落库勿在此改 schema.ts。
-  void input.knowledgePoints
-  void input.knowledgeIds
-  void input.originalImage
-  void input.figureSvg
-  void input.figureImage
-  void input.figureUploadImage
-  void input.analysisFigureSvg
+  // chips 名 → 叶子 KP；与 SP-18 knowledgeIds 合并后由 createQuestion 写关联表
+  const chipNames = (input.knowledgePoints ?? []).map((name) => name.trim()).filter(Boolean)
+  const fromNames = chipNames.length
+    ? ensureKnowledgeLeaves(input.subjectId, input.grade, chipNames).ids
+    : []
+  const knowledgeIds = [
+    ...new Set([...(input.knowledgeIds ?? []), ...fromNames].filter((id) => Number.isInteger(id) && id > 0))
+  ]
 
   const question = createQuestion({
     subjectId: input.subjectId,
     grade: input.grade,
-    knowledgeId: input.knowledgeIds?.[0] ?? input.knowledgeId ?? null,
+    knowledgeId: knowledgeIds[0] ?? input.knowledgeId ?? null,
+    knowledgeIds,
     type,
     difficulty: input.difficulty ?? 2,
     stem: input.stem,
@@ -119,7 +119,16 @@ export function addWrongEntry(input: WrongBookAddInput): WrongBookItem {
     answer,
     solution: input.solution ?? null,
     source: input.source?.trim() || '错题本录入',
-    score: input.score ?? 2
+    score: input.score ?? 2,
+    originalImage: input.originalImage ?? null,
+    hasFigure: input.hasFigure,
+    figureSvg: input.figureSvg ?? null,
+    figureImage: input.figureImage ?? null,
+    figureUploadImage: input.figureUploadImage ?? null,
+    figureSource: input.figureSource,
+    figureScale: input.figureScale,
+    figureAlign: input.figureAlign,
+    analysisFigureSvg: input.analysisFigureSvg ?? null
   })
 
   markWrong(input.userId, question.id)

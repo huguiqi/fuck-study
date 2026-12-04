@@ -294,6 +294,8 @@ export async function reanswerWrongQuestion(input: {
   userId?: number | null
   generateAnalysisFigure?: boolean
   originalImage?: string | null
+  /** 兼容旧校验页字段；等同 originalImage */
+  imageBase64?: string | null
   hasFigure?: boolean
   figureSvg?: string | null
   figureImage?: string | null
@@ -304,8 +306,10 @@ export async function reanswerWrongQuestion(input: {
   analysisFigureSvg?: string | null
   knowledgePoints?: string[]
 }): Promise<WrongBookAiDraft> {
+  const { imageBase64, originalImage, ...rest } = input
   return runReanswerCore({
-    ...input,
+    ...rest,
+    originalImage: originalImage ?? imageBase64 ?? null,
     source: '错题AI重新解答'
   })
 }

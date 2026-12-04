@@ -261,8 +261,11 @@ export const wrongApi = {
     defaultGrade?: number
     userId?: number
   }) => invoke<WrongBookAiDraft>(IPC.wrongAnalyzeText, input),
-  /** 校正题干后重新解答；可带回完整 knowledgePoints + 图字段 */
-  reanswer: (input: {
+  /**
+   * 校验页重新解答；可带回完整 knowledgePoints + 图字段。
+   * IPC 缺失时回退 analyzeText，避免旧主进程直接炸。
+   */
+  reanswer: async (input: {
     questionText: string
     subjectHint?: string | null
     gradeSemester?: string | null
@@ -279,7 +282,28 @@ export const wrongApi = {
     figureAlign?: 'left' | 'center' | 'right'
     analysisFigureSvg?: string | null
     knowledgePoints?: string[]
-  }) => invoke<WrongBookAiDraft>(IPC.wrongReanswer, input),
+    imageBase64?: string | null
+  }) => {
+    const payload = {
+      ...input,
+      originalImage: input.originalImage ?? input.imageBase64 ?? null
+    }
+    try {
+      return await invoke<WrongBookAiDraft>(IPC.wrongReanswer, payload)
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      if (/非法的调用通道|wrong:reanswer|No handler|not a function/i.test(message)) {
+        return invoke<WrongBookAiDraft>(IPC.wrongAnalyzeText, {
+          questionText: input.questionText,
+          subjectHint: input.subjectHint,
+          gradeSemester: input.gradeSemester,
+          defaultGrade: input.defaultGrade,
+          userId: input.userId
+        })
+      }
+      throw error
+    }
+  },
   minimaxCodeStatus: (site: 'cn' | 'global' = 'cn') =>
     invoke<{
       loggedIn: boolean
