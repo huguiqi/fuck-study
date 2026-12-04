@@ -1,5 +1,6 @@
 <template>
   <Dialog
+    v-if="!embedded"
     v-model:visible="visible"
     modal
     :header="dialogHeader"
@@ -7,95 +8,47 @@
     :dismissable-mask="false"
     :draggable="false"
   >
-    <p class="add-hint">{{ dialogHint }}</p>
-    <div class="form-grid">
-      <label class="field">
-        <span>{{ t.wrongbook.formSubject }} *</span>
-        <Select
-          v-model="form.subjectId"
-          :options="subjects"
-          option-label="name"
-          option-value="id"
-          :placeholder="t.wrongbook.formSubject"
-          @change="onSubjectGradeChange"
-        />
-      </label>
-      <label class="field">
-        <span>{{ t.wrongbook.formGrade }}</span>
-        <Select
-          v-model="form.grade"
-          :options="gradeOptions"
-          option-label="label"
-          option-value="value"
-          @change="onSubjectGradeChange"
-        />
-      </label>
-      <label class="field">
-        <span>{{ t.wrongbook.formType }}</span>
-        <Select
-          v-model="form.type"
-          :options="typeOptions"
-          option-label="label"
-          option-value="value"
-        />
-      </label>
-      <label class="field">
-        <span>{{ t.wrongbook.formDifficulty }}</span>
-        <Select
-          v-model="form.difficulty"
-          :options="difficultyOptions"
-          option-label="label"
-          option-value="value"
-        />
-      </label>
-      <label class="field field-full">
-        <span>{{ t.wrongbook.formKnowledge }}</span>
-        <Select
-          v-model="form.knowledgeId"
-          :options="knowledgeOptions"
-          option-label="label"
-          option-value="id"
-          :placeholder="t.practice.choosePlaceholder"
-          :disabled="!form.subjectId"
-          show-clear
-        />
-      </label>
-      <label class="field field-full">
-        <span>{{ t.wrongbook.formStem }} *</span>
-        <Textarea v-model="form.stem" rows="4" auto-resize />
-      </label>
-      <label v-if="showOptions" class="field field-full">
-        <span>{{ t.wrongbook.formOptions }}</span>
-        <Textarea v-model="form.optionsText" rows="3" :placeholder="t.wrongbook.formOptionsHint" />
-      </label>
-      <label class="field field-full">
-        <span>{{ t.wrongbook.formAnswer }}</span>
-        <InputText v-model="form.answerText" />
-        <small class="hint">{{ t.wrongbook.formAnswerHint }}</small>
-      </label>
-      <label class="field field-full">
-        <span>{{ t.wrongbook.formSolution }}</span>
-        <Textarea v-model="form.solution" rows="3" auto-resize />
-      </label>
-      <label class="field field-full">
-        <span>{{ t.wrongbook.formSource }}</span>
-        <InputText v-model="form.source" :placeholder="t.wrongbook.formSourcePlaceholder" />
-      </label>
-    </div>
+    <WrongBookAddFormFields
+      :form="form"
+      :subjects="subjects"
+      :grade-options="gradeOptions"
+      :type-options="typeOptions"
+      :difficulty-options="difficultyOptions"
+      :knowledge-options="knowledgeOptions"
+      :show-options="showOptions"
+      :hint="dialogHint"
+      @subject-grade-change="onSubjectGradeChange"
+      @patch="onFormPatch"
+    />
     <template #footer>
       <Button :label="t.common.actions.cancel" text @click="visible = false" />
       <Button :label="t.common.actions.save" :loading="saving" @click="save" />
     </template>
   </Dialog>
+
+  <div v-else class="add-panel">
+    <WrongBookAddFormFields
+      :form="form"
+      :subjects="subjects"
+      :grade-options="gradeOptions"
+      :type-options="typeOptions"
+      :difficulty-options="difficultyOptions"
+      :knowledge-options="knowledgeOptions"
+      :show-options="showOptions"
+      :hint="dialogHint"
+      @subject-grade-change="onSubjectGradeChange"
+      @patch="onFormPatch"
+    />
+    <div v-if="showFooter" class="panel-footer">
+      <Button :label="t.common.actions.save" :loading="saving" @click="save" />
+    </div>
+  </div>
 </template>
 
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
 import Button from 'primevue/button'
 import Dialog from 'primevue/dialog'
-import InputText from 'primevue/inputtext'
-import Select from 'primevue/select'
-import Textarea from 'primevue/textarea'
 import { useToast } from 'primevue/usetoast'
 import { contentApi, wrongApi } from '@/api'
 import { t } from '@/i18n'
@@ -108,6 +61,7 @@ import type {
   WrongBookAddInput,
   WrongBookAiDraft
 } from '@shared/types'
+import WrongBookAddFormFields from '@/components/wrongbook/WrongBookAddFormFields.vue'
 
 interface KnowledgeOption {
   id: number
@@ -127,16 +81,29 @@ interface AddForm {
   source: string
 }
 
-const props = defineProps<{
-  subjects: Subject[]
-  userId: number
-  defaultSubjectId?: number | null
-  defaultGrade?: number | null
-  /** AI 校对预填；有值时标题改用校对文案 */
-  draft?: WrongBookAiDraft | null
-}>()
+const props = withDefaults(
+  defineProps<{
+    subjects: Subject[]
+    userId: number
+    defaultSubjectId?: number | null
+    defaultGrade?: number | null
+    /** AI 校对预填；有值时标题改用校对文案 */
+    draft?: WrongBookAiDraft | null
+    /** 嵌入统一录入壳时不包 Dialog */
+    embedded?: boolean
+    /** 嵌入时是否显示底部保存按钮（统一壳可自管 footer） */
+    showFooter?: boolean
+    /** 嵌入时由父级传入的默认来源 */
+    defaultSource?: string | null
+  }>(),
+  {
+    embedded: false,
+    showFooter: true,
+    defaultSource: null
+  }
+)
 
-const visible = defineModel<boolean>('visible', { required: true })
+const visible = defineModel<boolean>('visible', { default: false })
 const emit = defineEmits<{
   saved: []
 }>()
@@ -160,11 +127,29 @@ const knowledgeOptions = computed(() => flattenKnowledge(knowledgeTree.value))
 const dialogHeader = computed(() => (props.draft ? t.wrongbook.aiReviewTitle : t.wrongbook.addTitle))
 const dialogHint = computed(() => (props.draft ? t.wrongbook.aiReviewHint : t.wrongbook.addHint))
 
-watch(visible, (open) => {
-  if (!open) return
+watch(
+  () => (props.embedded ? true : visible.value),
+  (open) => {
+    if (!open) return
+    resetForm()
+  },
+  { immediate: props.embedded }
+)
+
+watch(
+  () => props.draft,
+  () => {
+    if (props.embedded || visible.value) resetForm()
+  }
+)
+
+function resetForm(): void {
   Object.assign(form, props.draft ? formFromDraft(props.draft) : createEmptyForm())
+  if (!props.draft && props.defaultSource?.trim()) {
+    form.source = props.defaultSource.trim()
+  }
   void loadKnowledge()
-})
+}
 
 function flattenKnowledge(list: KnowledgePoint[], depth = 0): KnowledgeOption[] {
   return list.flatMap((item) => [
@@ -184,7 +169,7 @@ function createEmptyForm(): AddForm {
     optionsText: '',
     answerText: '',
     solution: '',
-    source: ''
+    source: props.defaultSource?.trim() || ''
   }
 }
 
@@ -209,7 +194,7 @@ function formFromDraft(draft: WrongBookAiDraft): AddForm {
     optionsText: '',
     answerText: draft.answerText ?? '',
     solution: draft.solution ?? '',
-    source: draft.source ?? ''
+    source: draft.source ?? props.defaultSource?.trim() ?? ''
   }
 }
 
@@ -236,6 +221,10 @@ async function loadKnowledge(): Promise<void> {
 function onSubjectGradeChange(): void {
   form.knowledgeId = null
   void loadKnowledge()
+}
+
+function onFormPatch(partial: Partial<AddForm>): void {
+  Object.assign(form, partial)
 }
 
 function textToOptions(): unknown {
@@ -329,7 +318,7 @@ async function save(): Promise<void> {
   saving.value = true
   try {
     await wrongApi.add(input)
-    visible.value = false
+    if (!props.embedded) visible.value = false
     toast.add({ severity: 'success', summary: t.common.status.success, detail: t.wrongbook.addSuccess, life: 2200 })
     emit('saved')
   } catch (error) {
@@ -338,43 +327,20 @@ async function save(): Promise<void> {
     saving.value = false
   }
 }
+
+defineExpose({ save, saving, resetForm })
 </script>
 
 <style scoped>
-.add-hint {
-  margin: 0 0 14px;
-  font-size: 12.5px;
-  line-height: 1.6;
-  color: var(--ink-faint);
-}
-
-.form-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px 16px;
-}
-
-.field {
+.add-panel {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  font-size: 13px;
-  color: var(--ink-soft);
+  gap: 12px;
 }
 
-.field :deep(input),
-.field :deep(textarea),
-.field :deep(.p-select) {
-  width: 100%;
-}
-
-.field-full {
-  grid-column: 1 / -1;
-}
-
-.hint {
-  font-size: 11.5px;
-  line-height: 1.6;
-  color: var(--ink-faint);
+.panel-footer {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 4px;
 }
 </style>
