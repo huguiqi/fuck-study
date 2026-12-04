@@ -1,8 +1,15 @@
 import { completeChat } from './client'
 import { aiStatus } from './config'
+import { generateAnalysisFigureSvg, redrawAnalyzedFigure } from './figure-pipeline'
 import { generateAnalyzeRequest, generateReanswerRequest } from './prompts'
-import { parseQuestionResponse, type ParsedAiQuestion } from './response-parser'
-import type { QuestionType, WrongBookAiDraft } from '../../shared/types'
+import { extractTag, parseQuestionResponse, type ParsedAiQuestion } from './response-parser'
+import { DEFAULT_FIGURE_ALIGN, DEFAULT_FIGURE_SCALE } from '../../shared/figure-scale'
+import type {
+  FigureAlign,
+  FigureSource,
+  QuestionType,
+  WrongBookAiDraft
+} from '../../shared/types'
 
 const TYPE_MAP: Record<string, QuestionType> = {
   single_choice: 'single',
@@ -74,6 +81,11 @@ function ensureConfigured(userId?: number | null): void {
   }
 }
 
+function toDataUrl(base64: string, mimeType: string): string {
+  if (base64.startsWith('data:')) return base64
+  return `data:${mimeType};base64,${base64}`
+}
+
 function toDraft(
   parsed: ParsedAiQuestion,
   opts: {
@@ -81,10 +93,27 @@ function toDraft(
     defaultGrade: number
     forceStem?: string
     source: string
+    originalImage?: string | null
+    hasFigure?: boolean
+    figureSvg?: string | null
+    figureImage?: string | null
+    figureUploadImage?: string | null
+    figureSource?: FigureSource
+    figureScale?: number
+    figureAlign?: FigureAlign
+    analysisFigureSvg?: string | null
+    /** 调用方可覆盖/合并完整知识点列表 */
+    knowledgePoints?: string[]
   }
 ): WrongBookAiDraft {
   const stem = (opts.forceStem || parsed.questionText || '').trim()
   if (!stem) throw new Error('识别结果缺少题干')
+
+  // 完整列表优先：传入覆盖 > AI 解析；不得折叠成单字符串
+  const knowledgePoints =
+    opts.knowledgePoints && opts.knowledgePoints.length > 0
+      ? opts.knowledgePoints
+      : parsed.knowledgePoints
 
   return {
     stem,
@@ -94,10 +123,21 @@ function toDraft(
     grade: parseGrade(parsed.gradeSemester, opts.defaultGrade),
     type: mapType(parsed.questionType),
     difficulty: mapDifficulty(parsed.difficultyStars),
-    knowledgePoints: parsed.knowledgePoints,
+    knowledgePoints,
+    // knowledgeId 在入库时由 knowledgePoints match/create KP leaf 解析；AI 草稿不填
+    knowledgeId: undefined,
     source: opts.source,
     wrongAnswerText: parsed.wrongAnswerText || undefined,
-    mistakeAnalysis: parsed.mistakeAnalysis || undefined
+    mistakeAnalysis: parsed.mistakeAnalysis || undefined,
+    originalImage: opts.originalImage ?? null,
+    hasFigure: opts.hasFigure ?? parsed.hasFigure ?? false,
+    figureSvg: opts.figureSvg ?? null,
+    figureImage: opts.figureImage ?? null,
+    figureUploadImage: opts.figureUploadImage ?? null,
+    figureSource: opts.figureSource ?? 'svg',
+    figureScale: opts.figureScale ?? DEFAULT_FIGURE_SCALE,
+    figureAlign: opts.figureAlign ?? DEFAULT_FIGURE_ALIGN,
+    analysisFigureSvg: opts.analysisFigureSvg ?? null
   }
 }
 
@@ -119,6 +159,7 @@ export async function analyzeWrongImage(input: {
 }): Promise<WrongBookAiDraft> {
   ensureConfigured(input.userId)
   const image = parseDataUrl(input.imageBase64)
+  const originalImage = toDataUrl(image.base64, image.mimeType)
   const prompt = generateAnalyzeRequest(input.subjectHint, input.gradeSemester)
   const text = await completeChat({
     system: prompt.system,
@@ -127,19 +168,60 @@ export async function analyzeWrongImage(input: {
     userId: input.userId
   })
   const parsed = parseQuestionResponse(text, 'analyze')
+
+  // figure 后处理：crop + SVG redraw + sanitize（失败不影响文字草稿）
+  const figure = await redrawAnalyzedFigure({
+    hasFigureRaw:
+      parsed.hasFigure === true
+        ? 'true'
+        : parsed.hasFigure === false
+          ? 'false'
+          : extractTag(text, 'has_figure'),
+    figureBoxRaw: parsed.figureBoxRaw,
+    imageBase64: image.base64,
+    mimeType: image.mimeType,
+    questionText: parsed.questionText,
+    userId: input.userId
+  })
+
+  const analysisFigure = await generateAnalysisFigureSvg({
+    questionText: parsed.questionText,
+    analysis: parsed.analysis,
+    figureSvg: figure.figureSvg,
+    userId: input.userId
+  })
+
   return toDraft(parsed, {
     subjectHint: input.subjectHint,
     defaultGrade: input.defaultGrade ?? 1,
-    source: '错题AI识图'
+    source: '错题AI识图',
+    originalImage,
+    hasFigure: figure.hasFigure,
+    figureSvg: figure.figureSvg,
+    figureImage: figure.figureImage,
+    figureSource: figure.figureSource,
+    analysisFigureSvg: analysisFigure.analysisFigureSvg
   })
 }
 
-export async function analyzeWrongText(input: {
+async function runReanswerCore(input: {
   questionText: string
   subjectHint?: string | null
   gradeSemester?: string | null
   defaultGrade?: number
   userId?: number | null
+  source: string
+  generateAnalysisFigure?: boolean
+  originalImage?: string | null
+  hasFigure?: boolean
+  figureSvg?: string | null
+  figureImage?: string | null
+  figureUploadImage?: string | null
+  figureSource?: FigureSource
+  figureScale?: number
+  figureAlign?: FigureAlign
+  analysisFigureSvg?: string | null
+  knowledgePoints?: string[]
 }): Promise<WrongBookAiDraft> {
   ensureConfigured(input.userId)
   const questionText = input.questionText.trim()
@@ -153,11 +235,78 @@ export async function analyzeWrongText(input: {
     userId: input.userId
   })
   const parsed = parseQuestionResponse(text, 'reanswer')
+
+  let analysisFigureSvg = input.analysisFigureSvg ?? null
+  const shouldGenAnalysis = input.generateAnalysisFigure !== false
+  if (shouldGenAnalysis) {
+    const analysisFigure = await generateAnalysisFigureSvg({
+      questionText,
+      analysis: parsed.analysis,
+      figureSvg: input.figureSvg,
+      userId: input.userId
+    })
+    analysisFigureSvg = analysisFigure.analysisFigureSvg
+  }
+
   return toDraft(parsed, {
     subjectHint: input.subjectHint,
     defaultGrade: input.defaultGrade ?? 1,
     forceStem: questionText,
-    source: '错题AI解题'
+    source: input.source,
+    originalImage: input.originalImage ?? null,
+    hasFigure: input.hasFigure,
+    figureSvg: input.figureSvg ?? null,
+    figureImage: input.figureImage ?? null,
+    figureUploadImage: input.figureUploadImage ?? null,
+    figureSource: input.figureSource,
+    figureScale: input.figureScale,
+    figureAlign: input.figureAlign,
+    analysisFigureSvg,
+    // 透传完整列表；若调用方未传则用 AI 新产出的完整列表
+    knowledgePoints: input.knowledgePoints
+  })
+}
+
+/** 文字识题/解题（内部走 reanswer 协议） */
+export async function analyzeWrongText(input: {
+  questionText: string
+  subjectHint?: string | null
+  gradeSemester?: string | null
+  defaultGrade?: number
+  userId?: number | null
+}): Promise<WrongBookAiDraft> {
+  return runReanswerCore({
+    ...input,
+    source: '错题AI解题',
+    generateAnalysisFigure: true
+  })
+}
+
+/**
+ * 根据校正后的题干重新解答。可带回已有原图/配图字段；
+ * knowledgePoints 完整列表经 IPC 透传，入库时再 match/create → primary knowledge_id。
+ */
+export async function reanswerWrongQuestion(input: {
+  questionText: string
+  subjectHint?: string | null
+  gradeSemester?: string | null
+  defaultGrade?: number
+  userId?: number | null
+  generateAnalysisFigure?: boolean
+  originalImage?: string | null
+  hasFigure?: boolean
+  figureSvg?: string | null
+  figureImage?: string | null
+  figureUploadImage?: string | null
+  figureSource?: FigureSource
+  figureScale?: number
+  figureAlign?: FigureAlign
+  analysisFigureSvg?: string | null
+  knowledgePoints?: string[]
+}): Promise<WrongBookAiDraft> {
+  return runReanswerCore({
+    ...input,
+    source: '错题AI重新解答'
   })
 }
 

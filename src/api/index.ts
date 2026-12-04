@@ -247,6 +247,25 @@ export const wrongApi = {
     defaultGrade?: number
     userId?: number
   }) => invoke<WrongBookAiDraft>(IPC.wrongAnalyzeText, input),
+  /** 校正题干后重新解答；可带回完整 knowledgePoints + 图字段 */
+  reanswer: (input: {
+    questionText: string
+    subjectHint?: string | null
+    gradeSemester?: string | null
+    defaultGrade?: number
+    userId?: number
+    generateAnalysisFigure?: boolean
+    originalImage?: string | null
+    hasFigure?: boolean
+    figureSvg?: string | null
+    figureImage?: string | null
+    figureUploadImage?: string | null
+    figureSource?: 'svg' | 'image' | 'upload'
+    figureScale?: number
+    figureAlign?: 'left' | 'center' | 'right'
+    analysisFigureSvg?: string | null
+    knowledgePoints?: string[]
+  }) => invoke<WrongBookAiDraft>(IPC.wrongReanswer, input),
   minimaxCodeStatus: (site: 'cn' | 'global' = 'cn') =>
     invoke<{
       loggedIn: boolean

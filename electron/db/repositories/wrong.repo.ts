@@ -97,10 +97,21 @@ export function addWrongEntry(input: WrongBookAddInput): WrongBookItem {
         : ''
       : input.answer
 
+  // knowledge_id ≡ WN tags：AI knowledgePoints（完整列表）→ match/create KP leaf → knowledgeIds + primary knowledge_id。
+  // 完整列表经 IPC 带到本函数；写 question_knowledge 由后续切片实现（SP-18 已备表时用 knowledgeIds）。
+  // 图字段名对齐 SP-18（originalImage / figure* / analysisFigureSvg）；物理落库勿在此改 schema.ts。
+  void input.knowledgePoints
+  void input.knowledgeIds
+  void input.originalImage
+  void input.figureSvg
+  void input.figureImage
+  void input.figureUploadImage
+  void input.analysisFigureSvg
+
   const question = createQuestion({
     subjectId: input.subjectId,
     grade: input.grade,
-    knowledgeId: input.knowledgeId ?? null,
+    knowledgeId: input.knowledgeIds?.[0] ?? input.knowledgeId ?? null,
     type,
     difficulty: input.difficulty ?? 2,
     stem: input.stem,

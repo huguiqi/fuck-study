@@ -1,3 +1,5 @@
+import type { FigureAlign, FigureSource } from './figure-scale'
+
 export type Stage = 'primary' | 'junior' | 'senior'
 
 export type QuestionType =
@@ -279,12 +281,23 @@ export interface WrongBookItem {
   mastered: boolean
 }
 
+/** 对齐 SP-18 / wrong-notebook figure-scale（媒体 schema 切片同源） */
+export type { FigureAlign, FigureSource } from './figure-scale'
+
 /** 错题本直接录入：先建题再 markWrong */
 export interface WrongBookAddInput {
   userId: number
   subjectId: number
   grade: number
+  /** 主/首个知识点；若同时传 knowledgeIds，以 knowledgeIds[0] 为准（SP-18） */
   knowledgeId?: number | null
+  /** 全部知识点 id；写入 question_knowledge，首个同步 knowledge_id（SP-18） */
+  knowledgeIds?: number[]
+  /**
+   * AI/草稿带来的完整知识点名称列表（≡ WN tags）。
+   * 入库路径：match/create KP leaf → knowledgeIds + primary knowledge_id；须完整透传至 save。
+   */
+  knowledgePoints?: string[]
   type?: QuestionType
   difficulty?: number
   stem: string
@@ -293,6 +306,16 @@ export interface WrongBookAddInput {
   solution?: string | null
   source?: string | null
   score?: number
+  // --- 图字段名对齐 SP-18 Question/NewQuestion；物理列由 media-schema 落库，本切片不改 schema.ts ---
+  originalImage?: string | null
+  hasFigure?: boolean
+  figureSvg?: string | null
+  figureImage?: string | null
+  figureUploadImage?: string | null
+  figureSource?: FigureSource
+  figureScale?: number
+  figureAlign?: FigureAlign
+  analysisFigureSvg?: string | null
 }
 
 /** AI 识别/解题后的校对草稿（入本前人工确认） */
@@ -304,10 +327,30 @@ export interface WrongBookAiDraft {
   grade?: number
   type?: QuestionType
   difficulty?: number
+  /**
+   * 完整知识点名称列表（可多个）。IPC/草稿必须保留完整列表直到入库；
+   * 入库时 match/create KP leaf → knowledgeIds + 主 knowledge_id。
+   */
   knowledgePoints?: string[]
+  /** 可选：入库解析后的主 knowledge_id；AI 侧不填 */
+  knowledgeId?: number | null
+  /** 可选：入库解析后的全部 knowledgeIds；AI 侧不填 */
+  knowledgeIds?: number[]
   source?: string
   wrongAnswerText?: string
   mistakeAnalysis?: string
+  // --- 配图字段名对齐 SP-18 Question（非 originalImageUrl） ---
+  /** 整题拍照/导入原图 data URL；识图默认保留 */
+  originalImage?: string | null
+  hasFigure?: boolean
+  figureSvg?: string | null
+  figureImage?: string | null
+  figureUploadImage?: string | null
+  figureSource?: FigureSource
+  figureScale?: number
+  figureAlign?: FigureAlign
+  /** 解析步骤辅助 SVG；不得替代题干配图层 */
+  analysisFigureSvg?: string | null
 }
 
 export interface WrongBookAiStatus {
