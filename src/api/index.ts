@@ -232,6 +232,46 @@ export const wrongApi = {
     gradeSemester?: string | null
     defaultGrade?: number
   }) => invoke<WrongBookAiDraft>(IPC.wrongAnalyzeText, input),
+  minimaxCodeStatus: (site: 'cn' | 'global' = 'cn') =>
+    invoke<{
+      loggedIn: boolean
+      invalid: boolean
+      name: string | null
+      email: string | null
+      userId: string | null
+      autoCheckin: boolean
+      lastCheckin: {
+        date: string
+        status: string
+        trigger: string
+        points?: number
+        streakDays?: number
+        error?: string
+        at: string
+      } | null
+    }>(IPC.wrongMinimaxCodeStatus, { site }),
+  minimaxCodeLoginStart: (site: 'cn' | 'global' = 'cn') =>
+    invoke<{ url: string; userCode: string | null; expiresAt: string; intervalMs: number }>(
+      IPC.wrongMinimaxCodeLoginStart,
+      { site }
+    ),
+  minimaxCodeLoginPoll: (site: 'cn' | 'global' = 'cn') =>
+    invoke<{ status: string; account?: { name: string | null; email: string | null; userId: string | null } }>(
+      IPC.wrongMinimaxCodeLoginPoll,
+      { site }
+    ),
+  minimaxCodeLogout: (site: 'cn' | 'global' = 'cn') =>
+    invoke<{ ok: boolean }>(IPC.wrongMinimaxCodeLogout, { site }),
+  minimaxCodeCheckin: (site: 'cn' | 'global' = 'cn') =>
+    invoke<{
+      date: string
+      status: string
+      trigger: string
+      points?: number
+      streakDays?: number
+      error?: string
+      at: string
+    }>(IPC.wrongMinimaxCodeCheckin, { site }),
   master: (userId: number, id: number, mastered: boolean) =>
     invoke<{ updated: boolean }>(IPC.wrongMaster, { userId, id, mastered }),
   remove: (userId: number, id: number) => invoke<{ deleted: boolean }>(IPC.wrongRemove, { userId, id }),

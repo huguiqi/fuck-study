@@ -1,3 +1,5 @@
+import { MINIMAX_CODE_SITES, type MiniMaxCodeSite } from './minimax-code/constants'
+import { readMiniMaxCodeState } from './minimax-code/store'
 import { isVendorProvider, resolveVendorConfig, type VendorProviderId, VENDOR_PRESETS } from './vendor-presets'
 
 export interface AiRuntimeConfig {
@@ -6,6 +8,8 @@ export interface AiRuntimeConfig {
   baseUrl: string
   model: string
   configured: boolean
+  /** MiniMax Code OAuth 站点 */
+  minimaxCodeSite?: MiniMaxCodeSite
 }
 
 function env(name: string): string {
@@ -22,7 +26,8 @@ function readPrefix(prefix: string): { apiKey: string; baseUrl: string; model: s
 
 /** 解析 AI_PROVIDER（默认 minimax），与 wrong-notebook 环境变量约定一致 */
 export function resolveAiRuntimeConfig(): AiRuntimeConfig {
-  const provider = (env('AI_PROVIDER') || 'minimax').toLowerCase()
+  // 与 wrong-notebook 默认 MiniMax 路径一致：优先 MiniMax Code OAuth
+  const provider = (env('AI_PROVIDER') || 'minimax-code').toLowerCase()
 
   if (provider === 'openai') {
     const apiKey = env('OPENAI_API_KEY')
@@ -49,6 +54,20 @@ export function resolveAiRuntimeConfig(): AiRuntimeConfig {
       baseUrl: baseUrl ? `${baseUrl}?api-version=${version}` : '',
       model: env('AZURE_OPENAI_MODEL') || deployment,
       configured: Boolean(apiKey && endpoint && deployment)
+    }
+  }
+
+  if (provider === 'minimax-code' || provider === 'minimax-code-global') {
+    const site: MiniMaxCodeSite = provider === 'minimax-code-global' ? 'global' : 'cn'
+    const account = readMiniMaxCodeState(site).account
+    const modelEnv = site === 'global' ? env('MINIMAX_CODE_GLOBAL_MODEL') : env('MINIMAX_CODE_MODEL')
+    return {
+      provider,
+      apiKey: '',
+      baseUrl: MINIMAX_CODE_SITES[site].llmBaseUrl,
+      model: modelEnv || MINIMAX_CODE_SITES[site].defaultModel,
+      configured: Boolean(account && !account.invalid),
+      minimaxCodeSite: site
     }
   }
 
@@ -113,6 +132,15 @@ export function aiStatus(): {
     }
   }
   if (!cfg.configured) {
+    if (cfg.provider === 'minimax-code' || cfg.provider === 'minimax-code-global') {
+      return {
+        configured: false,
+        provider: cfg.provider,
+        model: cfg.model,
+        baseUrl: cfg.baseUrl,
+        hint: 'MiniMax Code 未登录：在 AI 识别对话框完成设备码登录（凭据存本机 userData/minimax-code.json）'
+      }
+    }
     const prefix =
       cfg.provider === 'openai'
         ? 'OPENAI'

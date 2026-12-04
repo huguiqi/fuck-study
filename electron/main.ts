@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { closeDb, initDb } from './db/connection'
 import { registerIpcHandlers } from './ipc'
 import { runtimeConfig } from './config'
+import { startCheckinScheduler } from './ai/minimax-code/checkin'
 
 const APP_ID = 'com.zhengxian.study'
 
@@ -78,6 +79,7 @@ app.whenReady().then(() => {
   initDb()
   registerIpcHandlers()
   registerWindowControls()
+  startCheckinScheduler()
   session.defaultSession.setPermissionRequestHandler((_contents, permission, callback) => {
     callback(permission === 'media')
   })

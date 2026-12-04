@@ -17,6 +17,34 @@
       </template>
     </div>
 
+    <div class="minimax-box">
+      <div class="minimax-head">
+        <strong>{{ t.wrongbook.minimaxCode }}</strong>
+        <span class="muted small">
+          {{ mmStatus?.autoCheckin ? t.wrongbook.minimaxAutoCheckinOn : t.wrongbook.minimaxAutoCheckinOff }}
+        </span>
+      </div>
+      <p v-if="mmStatus?.loggedIn" class="muted small">
+        {{ t.wrongbook.minimaxLoggedIn }}
+        <template v-if="mmStatus.name || mmStatus.email"> · {{ mmStatus.name || mmStatus.email }}</template>
+        <template v-if="mmStatus.lastCheckin"> · {{ mmStatus.lastCheckin.date }} {{ mmStatus.lastCheckin.status }}</template>
+      </p>
+      <div class="minimax-actions">
+        <Button
+          v-if="!mmStatus?.loggedIn"
+          :label="mmPolling ? t.wrongbook.minimaxPolling : t.wrongbook.minimaxLogin"
+          size="small"
+          outlined
+          :loading="mmPolling"
+          @click="startMiniMaxLogin"
+        />
+        <template v-else>
+          <Button :label="t.wrongbook.minimaxCheckin" size="small" outlined :loading="mmChecking" @click="manualCheckin" />
+          <Button :label="t.wrongbook.minimaxLogout" size="small" text @click="doLogout" />
+        </template>
+      </div>
+    </div>
+
     <div class="tabs">
       <Button
         :label="t.wrongbook.aiTabText"
@@ -124,6 +152,10 @@ const status = ref<WrongBookAiStatus | null>(null)
 const subjectId = ref(0)
 const reviewVisible = ref(false)
 const draft = ref<WrongBookAiDraft | null>(null)
+const mmStatus = ref<Awaited<ReturnType<typeof wrongApi.minimaxCodeStatus>> | null>(null)
+const mmPolling = ref(false)
+const mmChecking = ref(false)
+let pollTimer: ReturnType<typeof setInterval> | null = null
 
 const subjectOptions = computed(() => [
   { label: t.wrongbook.allSubjects, value: 0 },
@@ -142,7 +174,10 @@ const canAnalyze = computed(() => {
 })
 
 watch(visible, (open) => {
-  if (!open) return
+  if (!open) {
+    stopPoll()
+    return
+  }
   questionText.value = ''
   imageBase64.value = ''
   imagePreview.value = ''
@@ -155,6 +190,7 @@ async function loadStatus(): Promise<void> {
   statusLoading.value = true
   try {
     status.value = await wrongApi.aiStatus()
+    mmStatus.value = await wrongApi.minimaxCodeStatus('cn')
   } catch (error) {
     status.value = {
       configured: false,
@@ -166,6 +202,65 @@ async function loadStatus(): Promise<void> {
   } finally {
     statusLoading.value = false
   }
+}
+
+function stopPoll(): void {
+  if (pollTimer) {
+    clearInterval(pollTimer)
+    pollTimer = null
+  }
+  mmPolling.value = false
+}
+
+async function startMiniMaxLogin(): Promise<void> {
+  stopPoll()
+  try {
+    const login = await wrongApi.minimaxCodeLoginStart('cn')
+    mmPolling.value = true
+    pollTimer = setInterval(() => {
+      void (async () => {
+        try {
+          const result = await wrongApi.minimaxCodeLoginPoll('cn')
+          if (result.status === 'ok') {
+            stopPoll()
+            await loadStatus()
+            toast.add({ severity: 'success', summary: t.wrongbook.minimaxCode, detail: t.wrongbook.minimaxLoggedIn, life: 2200 })
+          } else if (result.status === 'expired' || result.status === 'denied') {
+            stopPoll()
+            toast.add({ severity: 'warn', summary: t.wrongbook.minimaxCode, detail: result.status, life: 3000 })
+          }
+        } catch (error) {
+          stopPoll()
+          toast.add({ severity: 'error', summary: t.common.status.error, detail: messageOf(error), life: 3500 })
+        }
+      })()
+    }, Math.max(2000, login.intervalMs || 3000))
+  } catch (error) {
+    toast.add({ severity: 'error', summary: t.common.status.error, detail: messageOf(error), life: 3500 })
+  }
+}
+
+async function manualCheckin(): Promise<void> {
+  mmChecking.value = true
+  try {
+    const record = await wrongApi.minimaxCodeCheckin('cn')
+    await loadStatus()
+    toast.add({
+      severity: record.status === 'failed' ? 'error' : 'success',
+      summary: t.wrongbook.minimaxCheckin,
+      detail: record.status === 'failed' ? record.error || record.status : `${record.status}${record.points != null ? ` · ${record.points}` : ''}`,
+      life: 2800
+    })
+  } catch (error) {
+    toast.add({ severity: 'error', summary: t.common.status.error, detail: messageOf(error), life: 3500 })
+  } finally {
+    mmChecking.value = false
+  }
+}
+
+async function doLogout(): Promise<void> {
+  await wrongApi.minimaxCodeLogout('cn')
+  await loadStatus()
 }
 
 function pickImage(): void {
@@ -240,6 +335,23 @@ function onSaved(): void {
 .status.ok { color: var(--ink-soft); }
 .status.bad { color: #a14a3a; }
 .status .msg { line-height: 1.5; }
+
+.minimax-box {
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--bg-sunken);
+}
+
+.minimax-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-size: 13px;
+}
+
+.minimax-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 
 .tabs { display: flex; gap: 8px; margin-bottom: 12px; }
 

@@ -1,4 +1,4 @@
-import { ipcMain } from 'electron'
+import { ipcMain, shell } from 'electron'
 import type { ZodType } from 'zod'
 import { IPC } from '../shared/ipc'
 import { parseImportSource, commitImportSource } from './db/import'
@@ -52,6 +52,12 @@ import {
 } from './db/repositories/wrong.repo'
 import { commitWrongImport, previewWrongImport } from './db/wrong-import'
 import { aiStatus, analyzeWrongImage, analyzeWrongText } from './ai/wrong-analyze'
+import { logout as minimaxLogout, pollLogin, startLogin } from './ai/minimax-code/auth'
+import {
+  minimaxCodeAccountStatus,
+  runCheckin
+} from './ai/minimax-code/checkin'
+import { resolveMiniMaxCodeSite } from './ai/minimax-code/constants'
 import { overview, subjectStats, trend } from './db/repositories/stats.repo'
 import {
   achievements,
@@ -387,6 +393,28 @@ export function registerIpcHandlers(): void {
     const input = validate(wrongAnalyzeTextSchema, payload)
     return analyzeWrongText(input)
   })
+
+  const minimaxSiteFrom = (payload: unknown) => {
+    const site = (payload as { site?: string } | null | undefined)?.site
+    return resolveMiniMaxCodeSite(site)
+  }
+
+  handle(IPC.wrongMinimaxCodeStatus, (payload) => minimaxCodeAccountStatus(minimaxSiteFrom(payload)))
+
+  handle(IPC.wrongMinimaxCodeLoginStart, async (payload) => {
+    const login = await startLogin(minimaxSiteFrom(payload))
+    void shell.openExternal(login.url)
+    return login
+  })
+
+  handle(IPC.wrongMinimaxCodeLoginPoll, (payload) => pollLogin(minimaxSiteFrom(payload)))
+
+  handle(IPC.wrongMinimaxCodeLogout, (payload) => {
+    minimaxLogout(minimaxSiteFrom(payload))
+    return { ok: true }
+  })
+
+  handle(IPC.wrongMinimaxCodeCheckin, (payload) => runCheckin('manual', minimaxSiteFrom(payload)))
 
   handle(IPC.wrongMaster, (payload) => {
     const id = Number(payload.id)

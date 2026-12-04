@@ -180,6 +180,8 @@ export const wrongAnalyzeTextSchema = z.object({
   defaultGrade: z.number().int().min(1).max(12).optional()
 })
 
+export const minimaxCodeSiteSchema = z.enum(['cn', 'global']).default('cn')
+
 export const importPreviewSchema = z.object({
   raw: z.string().min(1, '文件内容为空'),
   fileName: z.string().min(1)

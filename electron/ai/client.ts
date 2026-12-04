@@ -1,4 +1,7 @@
 import { resolveAiRuntimeConfig } from './config'
+import { withAccessToken } from './minimax-code/auth'
+import { MINIMAX_CODE_HEADERS } from './minimax-code/constants'
+import type { MiniMaxCodeSite } from './minimax-code/constants'
 
 const AI_CALL_DEADLINE_MS = 10 * 60 * 1000
 
@@ -14,12 +17,93 @@ export async function completeChat(input: {
 }): Promise<string> {
   const cfg = resolveAiRuntimeConfig()
   if (!cfg.configured) {
-    throw new Error(`AI_AUTH_ERROR: ${cfg.provider} 未配置 API Key`)
+    throw new Error(`AI_AUTH_ERROR: ${cfg.provider} 未配置`)
   }
   if (cfg.provider === 'anthropic' || cfg.provider === 'gemini') {
-    throw new Error(`AI_PROVIDER=${cfg.provider} 尚未接入 Electron Chat Completions，请改用 minimax/openai/qwen 等`)
+    throw new Error(
+      `AI_PROVIDER=${cfg.provider} 尚未接入 Electron；请改用 minimax / minimax-code / openai / qwen 等`
+    )
   }
 
+  if (cfg.provider === 'minimax-code' || cfg.provider === 'minimax-code-global') {
+    return completeMiniMaxCode(input, cfg.minimaxCodeSite || 'cn', cfg.model, cfg.baseUrl)
+  }
+
+  return completeOpenAiCompatible(input, cfg)
+}
+
+async function completeMiniMaxCode(
+  input: { system: string; user: string; image?: CompletionImage },
+  site: MiniMaxCodeSite,
+  model: string,
+  llmBaseUrl: string
+): Promise<string> {
+  return withAccessToken(site, async (token) => {
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), AI_CALL_DEADLINE_MS)
+    try {
+      const userContent: Array<Record<string, unknown>> = [{ type: 'text', text: input.user }]
+      if (input.image) {
+        userContent.push({
+          type: 'image',
+          source: {
+            type: 'base64',
+            media_type: input.image.mimeType || 'image/jpeg',
+            data: stripDataUrl(input.image.base64)
+          }
+        })
+      }
+
+      const url = `${llmBaseUrl.replace(/\/+$/, '')}/v1/messages`
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+          'anthropic-version': '2023-06-01',
+          ...MINIMAX_CODE_HEADERS
+        },
+        body: JSON.stringify({
+          model,
+          max_tokens: 8192,
+          system: input.system,
+          messages: [{ role: 'user', content: userContent }]
+        }),
+        signal: controller.signal
+      })
+      const raw = await response.text()
+      if (!response.ok) {
+        const snippet = raw.slice(0, 400)
+        if (response.status === 401 || response.status === 403) {
+          throw new Error(`AI_AUTH_ERROR: ${response.status} ${snippet}`)
+        }
+        throw new Error(`AI_PROVIDER_ERROR: ${response.status} ${snippet}`)
+      }
+      const data = JSON.parse(raw) as {
+        content?: Array<{ type?: string; text?: string }>
+      }
+      const text = (data.content || [])
+        .filter((part) => part.type === 'text')
+        .map((part) => part.text || '')
+        .join('')
+        .trim()
+      if (!text) throw new Error('AI_PROVIDER_ERROR: 空响应')
+      return text
+    } catch (error) {
+      if (error instanceof Error && error.name === 'AbortError') {
+        throw new Error('AI_TIMEOUT_ERROR: 识别超时')
+      }
+      throw error
+    } finally {
+      clearTimeout(timer)
+    }
+  })
+}
+
+async function completeOpenAiCompatible(
+  input: { system: string; user: string; image?: CompletionImage },
+  cfg: ReturnType<typeof resolveAiRuntimeConfig>
+): Promise<string> {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), AI_CALL_DEADLINE_MS)
 
@@ -54,19 +138,17 @@ export async function completeChat(input: {
     if (isAzure) headers['api-key'] = cfg.apiKey
     else headers.Authorization = `Bearer ${cfg.apiKey}`
 
-    const body: Record<string, unknown> = {
-      model: cfg.model,
-      messages: [
-        { role: 'system', content: input.system },
-        { role: 'user', content: userContent }
-      ],
-      temperature: 0.2
-    }
-
     const response = await fetch(url, {
       method: 'POST',
       headers,
-      body: JSON.stringify(body),
+      body: JSON.stringify({
+        model: cfg.model,
+        messages: [
+          { role: 'system', content: input.system },
+          { role: 'user', content: userContent }
+        ],
+        temperature: 0.2
+      }),
       signal: controller.signal
     })
 
@@ -79,15 +161,9 @@ export async function completeChat(input: {
       throw new Error(`AI_PROVIDER_ERROR: ${response.status} ${snippet}`)
     }
 
-    let data: {
+    const data = JSON.parse(raw) as {
       choices?: Array<{ message?: { content?: string | Array<{ type?: string; text?: string }> } }>
     }
-    try {
-      data = JSON.parse(raw) as typeof data
-    } catch {
-      throw new Error('AI_PROVIDER_ERROR: 响应不是 JSON')
-    }
-
     const content = data.choices?.[0]?.message?.content
     if (typeof content === 'string' && content.trim()) return content
     if (Array.isArray(content)) {
