@@ -38,7 +38,7 @@ function createWindow(): BrowserWindow {
     frame: false,
     autoHideMenuBar: true,
     backgroundColor: '#ffffff',
-    title: '正贤学习平台',
+    title: '发客刷题平台',
     icon: appIcon(),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
