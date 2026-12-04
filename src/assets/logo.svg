@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="发客刷题平台">
+  <defs>
+    <linearGradient id="fak-f" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1B4FE8"/>
+      <stop offset="55%" stop-color="#2E7BEA"/>
+      <stop offset="100%" stop-color="#45C0F7"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="108" fill="#0A0A0A"/>
+  <!-- Bold rounded F built from stem + top bar + mid bar -->
+  <g fill="url(#fak-f)">
+    <rect x="148" y="82" width="88" height="348" rx="36"/>
+    <rect x="148" y="82" width="260" height="72" rx="36"/>
+    <rect x="148" y="214" width="220" height="72" rx="36"/>
+  </g>
+</svg>

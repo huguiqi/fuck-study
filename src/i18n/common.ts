@@ -1,9 +1,9 @@
 import { DIFFICULTY_LABELS, QUESTION_TYPE_LABELS } from '@shared/constants'
 
 export const common = {
-  appName: '正贤学习平台',
+  appName: '发客刷题平台',
   appSubtitle: '小学 · 语文 数学 英语',
-  brandMark: '正',
+  brandMark: '发',
   actions: {
     save: '保存',
     cancel: '取消',

@@ -1,5 +1,5 @@
 appId: com.zhengxian.study
-productName: 正贤学习平台
+productName: 发客刷题平台
 directories:
   output: dist
 files:
@@ -26,4 +26,4 @@ win:
 nsis:
   oneClick: false
   allowToChangeInstallationDirectory: true
-  shortcutName: 正贤学习平台
+  shortcutName: 发客刷题平台
