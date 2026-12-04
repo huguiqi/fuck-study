@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://cdn.jsdelivr.net/gh/132465798a/zx-study@main/docs/images/banner.png" alt="发客刷题平台" width="100%" />
+  <img src="https://cdn.jsdelivr.net/gh/huguiqi/fuck-study@main/docs/images/banner.png" alt="发客刷题平台" width="100%" />
 </p>
 
 <h1 align="center">发客刷题平台</h1>
@@ -15,23 +15,30 @@
 
 ## 项目简介
 
-发客刷题平台是一款完全离线运行的小学学习桌面软件。题库、练习记录、错题本和打印数据都保存在本机，不依赖账号体系，也不会上传任何学习数据。
+发客刷题平台是面向小学 1-6 年级的本地桌面刷题软件，基于 Electron + Vue 构建，题库与学习数据保存在本机，可完全离线使用。
 
-主要面向家庭场景：一台电脑可以创建多个孩子账号，各自拥有独立的练习、考试、错题与统计；同时提供线下打印组卷，方便生成纸质练习卷、口算题卡、字帖和英语书写纸。
+核心能力：
+
+- 多孩子本地账号，独立练习、考试、错题与统计
+- 语文 / 数学 / 英语日常练习与模拟考试
+- 错题自动收录与错题复习
+- 线下组卷与 PDF 打印（试卷、口算题卡、字帖、英语书写纸）
+- 汉字学习、英语听力、成长激励与玩法中心
+- 本地题库管理与 CSV/JSON 批量导入
 
 ## 界面截图
 
 <p align="center">
-  <img src="https://cdn.jsdelivr.net/gh/132465798a/zx-study@main/docs/images/screens/19-two-column-pdf.png" alt="双栏试卷 PDF 预览" width="100%" />
+  <img src="https://cdn.jsdelivr.net/gh/huguiqi/fuck-study@main/docs/images/screens/19-two-column-pdf.png" alt="双栏试卷 PDF 预览" width="100%" />
 </p>
 
 <p align="center"><sub>双栏试卷 PDF 预览 · 真实分页与打印效果</sub></p>
 
-> 如果图片未显示，可直接浏览 [截图目录](https://github.com/132465798a/zx-study/tree/main/docs/images/screens)。
+> 如果图片未显示，可直接浏览 [截图目录](https://github.com/huguiqi/fuck-study/tree/main/docs/images/screens)。
 
 ## 下载安装
 
-Windows 安装包见 [Releases](https://github.com/132465798a/zx-study/releases/latest)。
+Windows 安装包见 [Releases](https://github.com/huguiqi/fuck-study/releases/latest)。
 
 - 支持系统：Windows 10 / 11 x64
 - 安装包已内置题库、英语发音库与本地识别模型
@@ -75,55 +82,55 @@ Windows 安装包见 [Releases](https://github.com/132465798a/zx-study/releases/
 
 | 账号选择 | 首页 |
 |---|---|
-| ![](https://cdn.jsdelivr.net/gh/132465798a/zx-study@main/docs/images/screens/01-user-gate.png) | ![](https://cdn.jsdelivr.net/gh/132465798a/zx-study@main/docs/images/screens/02-home.png) |
+| ![](https://cdn.jsdelivr.net/gh/huguiqi/fuck-study@main/docs/images/screens/01-user-gate.png) | ![](https://cdn.jsdelivr.net/gh/huguiqi/fuck-study@main/docs/images/screens/02-home.png) |
 
 | 练习设置 | 练习答题 |
 |---|---|
-| ![](https://cdn.jsdelivr.net/gh/132465798a/zx-study@main/docs/images/screens/04-practice-setup.png) | ![](https://cdn.jsdelivr.net/gh/132465798a/zx-study@main/docs/images/screens/05-practice.png) |
+| ![](https://cdn.jsdelivr.net/gh/huguiqi/fuck-study@main/docs/images/screens/04-practice-setup.png) | ![](https://cdn.jsdelivr.net/gh/huguiqi/fuck-study@main/docs/images/screens/05-practice.png) |
 
 | 练习结果 | 错题本 |
 |---|---|
-| ![](https://cdn.jsdelivr.net/gh/132465798a/zx-study@main/docs/images/screens/06-practice-result.png) | ![](https://cdn.jsdelivr.net/gh/132465798a/zx-study@main/docs/images/screens/10-wrongbook.png) |
+| ![](https://cdn.jsdelivr.net/gh/huguiqi/fuck-study@main/docs/images/screens/06-practice-result.png) | ![](https://cdn.jsdelivr.net/gh/huguiqi/fuck-study@main/docs/images/screens/10-wrongbook.png) |
 
 | 模拟考试 | 考试答题 |
 |---|---|
-| ![](https://cdn.jsdelivr.net/gh/132465798a/zx-study@main/docs/images/screens/07-exam-list.png) | ![](https://cdn.jsdelivr.net/gh/132465798a/zx-study@main/docs/images/screens/08-exam.png) |
+| ![](https://cdn.jsdelivr.net/gh/huguiqi/fuck-study@main/docs/images/screens/07-exam-list.png) | ![](https://cdn.jsdelivr.net/gh/huguiqi/fuck-study@main/docs/images/screens/08-exam.png) |
 
 | 考试结果 | 学习统计 |
 |---|---|
-| ![](https://cdn.jsdelivr.net/gh/132465798a/zx-study@main/docs/images/screens/09-exam-result.png) | ![](https://cdn.jsdelivr.net/gh/132465798a/zx-study@main/docs/images/screens/11-stats.png) |
+| ![](https://cdn.jsdelivr.net/gh/huguiqi/fuck-study@main/docs/images/screens/09-exam-result.png) | ![](https://cdn.jsdelivr.net/gh/huguiqi/fuck-study@main/docs/images/screens/11-stats.png) |
 
 ### 线下学习
 
 | 自由组卷 | 打印设置 |
 |---|---|
-| ![](https://cdn.jsdelivr.net/gh/132465798a/zx-study@main/docs/images/screens/03-offline.png) | ![](https://cdn.jsdelivr.net/gh/132465798a/zx-study@main/docs/images/screens/17-print-settings.png) |
+| ![](https://cdn.jsdelivr.net/gh/huguiqi/fuck-study@main/docs/images/screens/03-offline.png) | ![](https://cdn.jsdelivr.net/gh/huguiqi/fuck-study@main/docs/images/screens/17-print-settings.png) |
 
 | 试卷预览 | 手动组卷 |
 |---|---|
-| ![](https://cdn.jsdelivr.net/gh/132465798a/zx-study@main/docs/images/screens/18-print-preview.png) | ![](https://cdn.jsdelivr.net/gh/132465798a/zx-study@main/docs/images/screens/16-paper-editor.png) |
+| ![](https://cdn.jsdelivr.net/gh/huguiqi/fuck-study@main/docs/images/screens/18-print-preview.png) | ![](https://cdn.jsdelivr.net/gh/huguiqi/fuck-study@main/docs/images/screens/16-paper-editor.png) |
 
 | 文字练习 | 口算题卡 |
 |---|---|
-| ![](https://cdn.jsdelivr.net/gh/132465798a/zx-study@main/docs/images/screens/20-text-practice.png) | ![](https://cdn.jsdelivr.net/gh/132465798a/zx-study@main/docs/images/screens/21-oral-card.png) |
+| ![](https://cdn.jsdelivr.net/gh/huguiqi/fuck-study@main/docs/images/screens/20-text-practice.png) | ![](https://cdn.jsdelivr.net/gh/huguiqi/fuck-study@main/docs/images/screens/21-oral-card.png) |
 
 | 英语书写 | 英语书写纸预览 |
 |---|---|
-| ![](https://cdn.jsdelivr.net/gh/132465798a/zx-study@main/docs/images/screens/22-english-writing.png) | ![](https://cdn.jsdelivr.net/gh/132465798a/zx-study@main/docs/images/screens/23-english-writing-preview.png) |
+| ![](https://cdn.jsdelivr.net/gh/huguiqi/fuck-study@main/docs/images/screens/22-english-writing.png) | ![](https://cdn.jsdelivr.net/gh/huguiqi/fuck-study@main/docs/images/screens/23-english-writing-preview.png) |
 
 | 字帖预览 | 双栏试卷 |
 |---|---|
-| ![](https://cdn.jsdelivr.net/gh/132465798a/zx-study@main/docs/images/screens/24-text-practice-preview.png) | ![](https://cdn.jsdelivr.net/gh/132465798a/zx-study@main/docs/images/screens/19-two-column-pdf.png) |
+| ![](https://cdn.jsdelivr.net/gh/huguiqi/fuck-study@main/docs/images/screens/24-text-practice-preview.png) | ![](https://cdn.jsdelivr.net/gh/huguiqi/fuck-study@main/docs/images/screens/19-two-column-pdf.png) |
 
 ### 学习工具
 
 | 汉字学习 | 英语听力 |
 |---|---|
-| ![](https://cdn.jsdelivr.net/gh/132465798a/zx-study@main/docs/images/screens/12-character.png) | ![](https://cdn.jsdelivr.net/gh/132465798a/zx-study@main/docs/images/screens/13-english.png) |
+| ![](https://cdn.jsdelivr.net/gh/huguiqi/fuck-study@main/docs/images/screens/12-character.png) | ![](https://cdn.jsdelivr.net/gh/huguiqi/fuck-study@main/docs/images/screens/13-english.png) |
 
 | 题库管理 | 批量导入 |
 |---|---|
-| ![](https://cdn.jsdelivr.net/gh/132465798a/zx-study@main/docs/images/screens/14-question-admin.png) | ![](https://cdn.jsdelivr.net/gh/132465798a/zx-study@main/docs/images/screens/15-import.png) |
+| ![](https://cdn.jsdelivr.net/gh/huguiqi/fuck-study@main/docs/images/screens/14-question-admin.png) | ![](https://cdn.jsdelivr.net/gh/huguiqi/fuck-study@main/docs/images/screens/15-import.png) |
 
 ## 技术栈
 
@@ -148,8 +155,8 @@ Windows 安装包见 [Releases](https://github.com/132465798a/zx-study/releases/
 ### 克隆与启动
 
 ```powershell
-git clone https://github.com/132465798a/zx-study.git
-cd zx-study
+git clone https://github.com/huguiqi/fuck-study.git
+cd fuck-study
 npm install
 npm run dev
 ```
@@ -228,10 +235,10 @@ npm run dist
 
 ## Star History
 
-<a href="https://star-history.com/#132465798a/zx-study&Date">
+<a href="https://star-history.com/#huguiqi/fuck-study&Date">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=132465798a/zx-study&type=Date&theme=dark" />
-    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=132465798a/zx-study&type=Date" />
-    <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=132465798a/zx-study&type=Date" width="100%" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=huguiqi/fuck-study&type=Date&theme=dark" />
+    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=huguiqi/fuck-study&type=Date" />
+    <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=huguiqi/fuck-study&type=Date" width="100%" />
   </picture>
 </a>
