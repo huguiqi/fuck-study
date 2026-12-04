@@ -22,7 +22,15 @@ export interface WrongImportDraft {
 }
 
 export interface WrongImportParseResult {
-  format: 'wrong-notebook-v1' | 'questions-array' | 'plain-array'
+  format:
+    | 'wrong-notebook-v1'
+    | 'questions-array'
+    | 'plain-array'
+    | 'json'
+    | 'csv'
+    | 'md'
+    | 'xlsx'
+    | 'docx'
   warnings: string[]
   questions: WrongImportDraft[]
   errors: { index: number; message: string }[]

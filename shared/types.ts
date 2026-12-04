@@ -373,7 +373,15 @@ export interface ImportResult {
 
 export interface WrongBookImportPreview {
   kind: 'wrong-questions'
-  format: 'wrong-notebook-v1' | 'questions-array' | 'plain-array'
+  format:
+    | 'wrong-notebook-v1'
+    | 'questions-array'
+    | 'plain-array'
+    | 'json'
+    | 'csv'
+    | 'md'
+    | 'xlsx'
+    | 'docx'
   total: number
   preview: Record<string, unknown>[]
   columns: string[]
@@ -392,8 +400,13 @@ export interface WrongBookImportResult {
 
 export interface WrongBookImportInput {
   userId: number
-  raw: string
   fileName: string
+  /** Text payload (json/csv/md). Optional when base64 is set. */
+  raw?: string
+  /** Binary payload (xlsx/docx) as base64. */
+  base64?: string
+  /** Explicit format; otherwise sniffed from fileName. */
+  format?: 'json' | 'csv' | 'md' | 'xlsx' | 'docx'
   defaultSubjectId?: number
   defaultGrade?: number
 }

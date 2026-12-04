@@ -153,18 +153,41 @@ export const wrongAddSchema = z.object({
   score: z.number().min(0).max(100).optional()
 })
 
-export const wrongImportPreviewSchema = z.object({
-  raw: z.string().min(1, '文件内容为空'),
-  fileName: z.string().min(1)
-})
+const wrongImportFormatSchema = z.enum(['json', 'csv', 'md', 'xlsx', 'docx'])
 
-export const wrongImportCommitSchema = z.object({
-  userId: z.number().int().positive(),
-  raw: z.string().min(1, '文件内容为空'),
-  fileName: z.string().min(1),
-  defaultSubjectId: z.number().int().positive().optional(),
-  defaultGrade: z.number().int().min(1).max(12).optional()
-})
+/** Preview: text via raw, binary via base64; format optional (sniff fileName). */
+export const wrongImportPreviewSchema = z
+  .object({
+    fileName: z.string().min(1),
+    format: wrongImportFormatSchema.optional(),
+    raw: z.string().optional(),
+    base64: z.string().optional()
+  })
+  .superRefine((value, ctx) => {
+    const hasRaw = typeof value.raw === 'string' && value.raw.trim().length > 0
+    const hasBase64 = typeof value.base64 === 'string' && value.base64.length > 0
+    if (!hasRaw && !hasBase64) {
+      ctx.addIssue({ code: 'custom', message: '文件内容为空', path: ['raw'] })
+    }
+  })
+
+export const wrongImportCommitSchema = z
+  .object({
+    userId: z.number().int().positive(),
+    fileName: z.string().min(1),
+    format: wrongImportFormatSchema.optional(),
+    raw: z.string().optional(),
+    base64: z.string().optional(),
+    defaultSubjectId: z.number().int().positive().optional(),
+    defaultGrade: z.number().int().min(1).max(12).optional()
+  })
+  .superRefine((value, ctx) => {
+    const hasRaw = typeof value.raw === 'string' && value.raw.trim().length > 0
+    const hasBase64 = typeof value.base64 === 'string' && value.base64.length > 0
+    if (!hasRaw && !hasBase64) {
+      ctx.addIssue({ code: 'custom', message: '文件内容为空', path: ['raw'] })
+    }
+  })
 
 export const wrongAnalyzeImageSchema = z.object({
   imageBase64: z.string().min(32, '图片数据为空'),
