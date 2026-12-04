@@ -1,7 +1,12 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import { IPC_CHANNELS } from '../shared/ipc'
 
-const WINDOW_EVENTS = ['window:minimize', 'window:toggle-maximize', 'window:close'] as const
+const WINDOW_EVENTS = [
+  'window:minimize',
+  'window:toggle-maximize',
+  'window:close',
+  'window:set-background-color'
+] as const
 const MAXIMIZE_CHANGE_EVENT = 'window:maximize-change'
 
 contextBridge.exposeInMainWorld('studyAPI', {
@@ -15,6 +20,7 @@ contextBridge.exposeInMainWorld('studyAPI', {
     minimize: () => ipcRenderer.send(WINDOW_EVENTS[0]),
     toggleMaximize: () => ipcRenderer.send(WINDOW_EVENTS[1]),
     close: () => ipcRenderer.send(WINDOW_EVENTS[2]),
+    setBackgroundColor: (color: string) => ipcRenderer.send(WINDOW_EVENTS[3], color),
     onMaximizeChange: (callback: (maximized: boolean) => void) => {
       const listener = (_event: Electron.IpcRendererEvent, maximized: boolean): void => {
         callback(maximized)

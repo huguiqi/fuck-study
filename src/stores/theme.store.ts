@@ -44,7 +44,13 @@ function toRgb(hex: string): [number, number, number] {
 }
 
 function toHex(rgb: [number, number, number]): string {
-  return `#${rgb.map((n) => Math.round(n).toString(16).padStart(2, '0')).join('')}`
+  return `#${rgb
+    .map((n) => Math.round(Math.min(255, Math.max(0, n))).toString(16).padStart(2, '0'))
+    .join('')}`
+}
+
+function windowBackground(mode: ThemeMode): string {
+  return mode === 'dark' ? '#0d0d0f' : '#f6f6f7'
 }
 
 function luminance(hex: string): number {
@@ -80,6 +86,7 @@ function applyToDom(mode: ThemeMode, accent: string): void {
   const root = document.documentElement
   const effective = resolveAccent(accent, mode)
   root.setAttribute('data-theme', mode)
+  root.style.colorScheme = mode
   root.style.setProperty('--accent-color', effective)
   root.style.setProperty('--accent-contrast', luminance(effective) > 0.6 ? DARK_INK : '#ffffff')
   root.style.setProperty('--p-primary-contrast-color', luminance(effective) > 0.6 ? DARK_INK : '#ffffff')
@@ -88,6 +95,14 @@ function applyToDom(mode: ThemeMode, accent: string): void {
   Object.entries(scale).forEach(([key, value]) => {
     root.style.setProperty(`--p-primary-${key}`, value)
   })
+
+  // Keep frameless BrowserWindow chrome in sync (avoids white flashes after dark switch /
+  // productName userData moves where native backgroundColor stayed #ffffff).
+  try {
+    window.studyAPI?.window.setBackgroundColor?.(windowBackground(mode))
+  } catch {
+    /* preload may be unavailable in pure browser preview */
+  }
 }
 
 export const useThemeStore = defineStore('theme', () => {
@@ -114,9 +129,14 @@ export const useThemeStore = defineStore('theme', () => {
   watch(
     [themeMode, accentColor],
     ([mode, color]) => {
-      localStorage.setItem(MODE_KEY, mode)
-      localStorage.setItem(ACCENT_KEY, color)
+      // Apply DOM first so a localStorage failure cannot block visible theme/background updates.
       applyToDom(mode, color)
+      try {
+        localStorage.setItem(MODE_KEY, mode)
+        localStorage.setItem(ACCENT_KEY, color)
+      } catch {
+        /* quota / locked leveldb after userData migrate — UI still updates */
+      }
     },
     { immediate: true }
   )
