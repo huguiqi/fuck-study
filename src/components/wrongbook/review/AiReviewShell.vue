@@ -462,6 +462,7 @@ async function confirmSave(): Promise<void> {
     return
   }
 
+  const media = liveDraft.value || props.draft
   const input: WrongBookAddInput = {
     userId: props.userId,
     subjectId: form.subjectId,
@@ -472,7 +473,16 @@ async function confirmSave(): Promise<void> {
     stem,
     answer,
     solution: form.solution.trim() || null,
-    source: form.source.trim() || null
+    source: form.source.trim() || null,
+    originalImage: media?.originalImageUrl ?? null,
+    hasFigure: media?.hasFigure,
+    figureSvg: media?.figureSvg ?? null,
+    figureImage: media?.figureImage ?? null,
+    figureUploadImage: media?.figureUploadImage ?? null,
+    figureSource: media?.figureSource || undefined,
+    figureScale: media?.figureScale ?? undefined,
+    figureAlign: media?.figureAlign ?? undefined,
+    analysisFigureSvg: media?.analysisFigureSvg ?? null
   }
 
   saving.value = true

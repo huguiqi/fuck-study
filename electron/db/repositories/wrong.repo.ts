@@ -1,6 +1,6 @@
 import { getDb } from '../connection'
 import { CUSTOM_QUESTION_ID_BASE } from '../../../shared/constants'
-import { ensureKnowledgeLeaves, setQuestionKnowledgeLinks } from './content.repo'
+import { ensureKnowledgeLeaves } from './content.repo'
 import { createQuestion, mapQuestion, type QuestionRow } from './question.repo'
 import { markWrong } from './session.shared'
 import type {
@@ -98,17 +98,20 @@ export function addWrongEntry(input: WrongBookAddInput): WrongBookItem {
         : ''
       : input.answer
 
-  // chips 全量：选/建叶子 → 主 knowledge_id + question_knowledge 多对多
+  // chips 名 → 叶子 KP；与 SP-18 knowledgeIds 合并后由 createQuestion 写关联表
   const chipNames = (input.knowledgePoints ?? []).map((name) => name.trim()).filter(Boolean)
-  const resolved = chipNames.length
-    ? ensureKnowledgeLeaves(input.subjectId, input.grade, chipNames)
-    : { ids: [] as number[], names: [] as string[] }
-  const primaryKnowledgeId = resolved.ids[0] ?? input.knowledgeId ?? null
+  const fromNames = chipNames.length
+    ? ensureKnowledgeLeaves(input.subjectId, input.grade, chipNames).ids
+    : []
+  const knowledgeIds = [
+    ...new Set([...(input.knowledgeIds ?? []), ...fromNames].filter((id) => Number.isInteger(id) && id > 0))
+  ]
 
   const question = createQuestion({
     subjectId: input.subjectId,
     grade: input.grade,
-    knowledgeId: primaryKnowledgeId,
+    knowledgeId: knowledgeIds[0] ?? input.knowledgeId ?? null,
+    knowledgeIds,
     type,
     difficulty: input.difficulty ?? 2,
     stem: input.stem,
@@ -116,12 +119,17 @@ export function addWrongEntry(input: WrongBookAddInput): WrongBookItem {
     answer,
     solution: input.solution ?? null,
     source: input.source?.trim() || '错题本录入',
-    score: input.score ?? 2
+    score: input.score ?? 2,
+    originalImage: input.originalImage ?? null,
+    hasFigure: input.hasFigure,
+    figureSvg: input.figureSvg ?? null,
+    figureImage: input.figureImage ?? null,
+    figureUploadImage: input.figureUploadImage ?? null,
+    figureSource: input.figureSource,
+    figureScale: input.figureScale,
+    figureAlign: input.figureAlign,
+    analysisFigureSvg: input.analysisFigureSvg ?? null
   })
-
-  if (resolved.ids.length > 0) {
-    setQuestionKnowledgeLinks(question.id, resolved.ids)
-  }
 
   markWrong(input.userId, question.id)
 

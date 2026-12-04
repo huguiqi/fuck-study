@@ -1,3 +1,5 @@
+import type { FigureAlign, FigureSource } from './figure-scale'
+
 export type Stage = 'primary' | 'junior' | 'senior'
 
 export type QuestionType =
@@ -49,13 +51,20 @@ export type QuestionAnswer =
   | string[]
   | Record<string, unknown>
 
+export type { FigureAlign, FigureSource } from './figure-scale'
+
 export interface Question {
+
   id: number
   subjectId: number
   stage: Stage
   grade: number
+  /** 主/首个知识点（兼容旧逻辑） */
   knowledgeId: number | null
   knowledgeName?: string | null
+  /** 全部知识点 id（含主 KP；有关联表时优先） */
+  knowledgeIds?: number[]
+  knowledgeNames?: string[]
   type: QuestionType
   difficulty: number
   stem: string
@@ -64,6 +73,17 @@ export interface Question {
   solution: string | null
   score: number
   source: string | null
+  /** 整题原图：data URL 或可渲染内容 */
+  originalImage?: string | null
+  hasFigure?: boolean
+  figureSvg?: string | null
+  figureImage?: string | null
+  figureUploadImage?: string | null
+  figureSource?: FigureSource
+  figureScale?: number
+  figureAlign?: FigureAlign
+  /** 解析区辅助 SVG；不得替代题干配图层 */
+  analysisFigureSvg?: string | null
 }
 
 export interface CharacterSummary {
@@ -142,7 +162,10 @@ export interface QuestionPage {
 export interface NewQuestion {
   subjectId: number
   grade: number
+  /** 主/首个知识点；若同时传 knowledgeIds，以 knowledgeIds[0] 为准 */
   knowledgeId?: number | null
+  /** 全部知识点；写入关联表，首个同步到 knowledge_id */
+  knowledgeIds?: number[]
   type: QuestionType
   difficulty: number
   stem: string
@@ -151,6 +174,15 @@ export interface NewQuestion {
   solution?: string | null
   score?: number
   source?: string | null
+  originalImage?: string | null
+  hasFigure?: boolean
+  figureSvg?: string | null
+  figureImage?: string | null
+  figureUploadImage?: string | null
+  figureSource?: FigureSource
+  figureScale?: number
+  figureAlign?: FigureAlign
+  analysisFigureSvg?: string | null
 }
 
 export type PaperType = 'practice' | 'exam'
@@ -285,7 +317,9 @@ export interface WrongBookAddInput {
   subjectId: number
   grade: number
   knowledgeId?: number | null
-  /** 校验页 chips：全部落库（叶子 KP + 主 knowledge_id + question_knowledge） */
+  /** SP-18：全部知识点 id（首个同步 knowledge_id + question_knowledge） */
+  knowledgeIds?: number[]
+  /** 校验页 chips 名；入库前 resolve/建叶子 → knowledgeIds */
   knowledgePoints?: string[]
   type?: QuestionType
   difficulty?: number
@@ -295,10 +329,17 @@ export interface WrongBookAddInput {
   solution?: string | null
   source?: string | null
   score?: number
+  /** 可选图字段（草稿带入；落库走 SP-18 media） */
+  originalImage?: string | null
+  hasFigure?: boolean
+  figureSvg?: string | null
+  figureImage?: string | null
+  figureUploadImage?: string | null
+  figureSource?: FigureSource
+  figureScale?: number
+  figureAlign?: FigureAlign
+  analysisFigureSvg?: string | null
 }
-
-/** 配图字段（对齐 WN；P0/P4 可补齐产出，校验 UI 只读预览） */
-export type FigureSource = 'svg' | 'image' | 'upload'
 
 /** AI 识别/解题后的校对草稿（入本前人工确认） */
 export interface WrongBookAiDraft {
@@ -320,6 +361,8 @@ export interface WrongBookAiDraft {
   figureImage?: string | null
   figureUploadImage?: string | null
   figureSource?: FigureSource | null
+  figureScale?: number | null
+  figureAlign?: FigureAlign | null
   analysisFigureSvg?: string | null
 }
 

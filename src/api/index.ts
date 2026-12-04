@@ -175,7 +175,21 @@ export const questionApi = {
     invoke<Question>(IPC.questionUpdate, { id, input }),
   remove: (id: number) => invoke<{ deleted: boolean }>(IPC.questionDelete, { id }),
   typeStats: (filter: QuestionFilter) =>
-    invoke<{ type: QuestionType; count: number }[]>(IPC.questionTypeStats, filter)
+    invoke<{ type: QuestionType; count: number }[]>(IPC.questionTypeStats, filter),
+  /** 读取 userData 题目媒体为 data URL / SVG 原文 */
+  media: (
+    questionId: number,
+    kind:
+      | 'original_image'
+      | 'figure_image'
+      | 'figure_upload_image'
+      | 'figure_svg'
+      | 'analysis_figure_svg'
+  ) =>
+    invoke<{ questionId: number; kind: string; dataUrl: string | null }>(IPC.questionMedia, {
+      questionId,
+      kind
+    })
 }
 
 export const practiceApi = {

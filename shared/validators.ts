@@ -115,10 +115,14 @@ export const questionFilterSchema = z.object({
   pageSize: z.number().int().min(1).max(100).optional()
 })
 
+const figureSourceSchema = z.enum(['svg', 'image', 'upload'])
+const figureAlignSchema = z.enum(['left', 'center', 'right'])
+
 export const questionInputSchema = z.object({
   subjectId: z.number().int().positive(),
   grade: z.number().int().min(1).max(12),
   knowledgeId: z.number().int().positive().nullable().optional(),
+  knowledgeIds: z.array(z.number().int().positive()).max(32).optional(),
   type: questionTypeSchema,
   difficulty: z.number().int().min(1).max(3),
   stem: z.string().trim().min(1, '题干不能为空'),
@@ -126,7 +130,27 @@ export const questionInputSchema = z.object({
   answer: z.unknown(),
   solution: z.string().nullable().optional(),
   score: z.number().min(0).max(100).optional(),
-  source: z.string().nullable().optional()
+  source: z.string().nullable().optional(),
+  originalImage: z.string().nullable().optional(),
+  hasFigure: z.boolean().optional(),
+  figureSvg: z.string().nullable().optional(),
+  figureImage: z.string().nullable().optional(),
+  figureUploadImage: z.string().nullable().optional(),
+  figureSource: figureSourceSchema.optional(),
+  figureScale: z.number().int().min(10).max(200).optional(),
+  figureAlign: figureAlignSchema.optional(),
+  analysisFigureSvg: z.string().nullable().optional()
+})
+
+export const questionMediaSchema = z.object({
+  questionId: z.number().int().positive(),
+  kind: z.enum([
+    'original_image',
+    'figure_image',
+    'figure_upload_image',
+    'figure_svg',
+    'analysis_figure_svg'
+  ])
 })
 
 export const wrongFilterSchema = z.object({
@@ -143,6 +167,7 @@ export const wrongAddSchema = z.object({
   subjectId: z.number().int().positive(),
   grade: z.number().int().min(1).max(12),
   knowledgeId: z.number().int().positive().nullable().optional(),
+  knowledgeIds: z.array(z.number().int().positive()).max(32).optional(),
   knowledgePoints: z.array(z.string().trim().min(1).max(100)).max(20).optional(),
   type: questionTypeSchema.optional(),
   difficulty: z.number().int().min(1).max(3).optional(),
@@ -151,7 +176,16 @@ export const wrongAddSchema = z.object({
   answer: z.unknown().optional(),
   solution: z.string().max(50000).nullable().optional(),
   source: z.string().max(200).nullable().optional(),
-  score: z.number().min(0).max(100).optional()
+  score: z.number().min(0).max(100).optional(),
+  originalImage: z.string().nullable().optional(),
+  hasFigure: z.boolean().optional(),
+  figureSvg: z.string().nullable().optional(),
+  figureImage: z.string().nullable().optional(),
+  figureUploadImage: z.string().nullable().optional(),
+  figureSource: z.enum(['svg', 'image', 'upload']).optional(),
+  figureScale: z.number().int().min(10).max(200).optional(),
+  figureAlign: z.enum(['left', 'center', 'right']).optional(),
+  analysisFigureSvg: z.string().nullable().optional()
 })
 
 export const wrongImportFormatHintSchema = z.enum(['json', 'csv', 'md', 'xlsx', 'docx'])

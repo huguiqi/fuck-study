@@ -3,35 +3,45 @@
     <section class="card">
       <header class="card-head">
         <strong>{{ t.wrongbook.aiPreviewQuestion }}</strong>
-        <div v-if="mediaTabs.length" class="media-tabs">
+        <div v-if="showOriginalToggle" class="media-tabs">
           <button
-            v-for="tab in mediaTabs"
-            :key="tab.id"
             type="button"
             class="media-tab"
-            :class="{ active: mediaTab === tab.id }"
-            @click="mediaTab = tab.id"
+            :class="{ active: showOriginal }"
+            @click="showOriginal = true"
           >
-            {{ tab.label }}
+            {{ t.wrongbook.aiPreviewOriginal }}
+          </button>
+          <button
+            type="button"
+            class="media-tab"
+            :class="{ active: !showOriginal }"
+            @click="showOriginal = false"
+          >
+            {{ t.wrongbook.aiPreviewFigure }}
           </button>
         </div>
       </header>
       <div class="card-body">
-        <div v-if="activeMedia" class="media">
-          <img
-            v-if="activeMedia.kind === 'image'"
-            :src="activeMedia.src"
-            alt=""
-            class="media-img"
-          >
-          <div
-            v-else
-            class="media-svg"
-            v-html="activeMedia.svg"
-          />
-        </div>
+        <img
+          v-if="showOriginal && draft?.originalImageUrl"
+          :src="draft.originalImageUrl"
+          alt=""
+          class="original-img"
+        >
+        <QuestionFigure
+          v-else-if="hasStemFigure"
+          :svg="draft?.figureSvg"
+          :image="draft?.figureImage"
+          :upload-image="draft?.figureUploadImage"
+          :source="draft?.figureSource"
+          :scale="draft?.figureScale ?? undefined"
+          :align="draft?.figureAlign ?? undefined"
+        />
         <div v-if="stemHtml" class="md" v-html="stemHtml" />
-        <p v-else-if="!activeMedia" class="empty">{{ t.wrongbook.aiPreviewEmpty }}</p>
+        <p v-else-if="!draft?.originalImageUrl && !hasStemFigure" class="empty">
+          {{ t.wrongbook.aiPreviewEmpty }}
+        </p>
       </div>
     </section>
 
@@ -46,8 +56,9 @@
     <section class="card">
       <header class="card-head"><strong>{{ t.wrongbook.aiPreviewAnalysis }}</strong></header>
       <div class="card-body">
+        <AnalysisFigure v-if="draft?.analysisFigureSvg" :svg="draft.analysisFigureSvg" />
         <div v-if="analysisHtml" class="md" v-html="analysisHtml" />
-        <p v-else class="empty">{{ t.wrongbook.aiPreviewEmpty }}</p>
+        <p v-else-if="!draft?.analysisFigureSvg" class="empty">{{ t.wrongbook.aiPreviewEmpty }}</p>
       </div>
     </section>
   </div>
@@ -56,7 +67,9 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { t } from '@/i18n'
-import type { FigureSource, WrongBookAiDraft } from '@shared/types'
+import AnalysisFigure from '@/components/question/AnalysisFigure.vue'
+import QuestionFigure from '@/components/question/QuestionFigure.vue'
+import type { WrongBookAiDraft } from '@shared/types'
 
 const props = defineProps<{
   stem: string
@@ -65,9 +78,7 @@ const props = defineProps<{
   draft?: WrongBookAiDraft | null
 }>()
 
-type MediaTabId = 'original' | 'figure' | 'analysisFigure'
-
-const mediaTab = ref<MediaTabId>('original')
+const showOriginal = ref(false)
 
 function escapeHtml(value: string): string {
   return value
@@ -96,55 +107,26 @@ const stemHtml = computed(() => renderMd(props.stem))
 const answerHtml = computed(() => renderMd(props.answerText))
 const analysisHtml = computed(() => renderMd(props.solution))
 
-function resolveFigureSrc(draft: WrongBookAiDraft): { kind: 'image' | 'svg'; src?: string; svg?: string } | null {
-  const source: FigureSource = draft.figureSource || 'svg'
-  const upload = draft.figureUploadImage
-  const image = draft.figureImage
-  const svg = draft.figureSvg
-  if (source === 'upload' && upload) return { kind: 'image', src: upload }
-  if (source === 'image' && image) return { kind: 'image', src: image }
-  if (svg) return { kind: 'svg', svg }
-  if (image) return { kind: 'image', src: image }
-  if (upload) return { kind: 'image', src: upload }
-  return null
-}
-
-const mediaTabs = computed(() => {
+const hasStemFigure = computed(() => {
   const draft = props.draft
-  if (!draft) return [] as { id: MediaTabId; label: string }[]
-  const tabs: { id: MediaTabId; label: string }[] = []
-  if (draft.originalImageUrl) tabs.push({ id: 'original', label: t.wrongbook.aiPreviewOriginal })
-  if (draft.hasFigure || draft.figureSvg || draft.figureImage || draft.figureUploadImage) {
-    tabs.push({ id: 'figure', label: t.wrongbook.aiPreviewFigure })
-  }
-  if (draft.analysisFigureSvg) {
-    tabs.push({ id: 'analysisFigure', label: t.wrongbook.aiPreviewAnalysisFigure })
-  }
-  return tabs
+  if (!draft) return false
+  return Boolean(
+    draft.hasFigure || draft.figureSvg || draft.figureImage || draft.figureUploadImage
+  )
 })
 
+const showOriginalToggle = computed(
+  () => Boolean(props.draft?.originalImageUrl) && hasStemFigure.value
+)
+
 watch(
-  mediaTabs,
-  (tabs) => {
-    if (!tabs.some((tab) => tab.id === mediaTab.value)) {
-      mediaTab.value = tabs[0]?.id ?? 'original'
-    }
+  () => [props.draft?.originalImageUrl, hasStemFigure.value] as const,
+  ([original, figure]) => {
+    // 有配图默认看配图；仅有原图时显示原图
+    showOriginal.value = Boolean(original) && !figure
   },
   { immediate: true }
 )
-
-const activeMedia = computed(() => {
-  const draft = props.draft
-  if (!draft) return null
-  if (mediaTab.value === 'original' && draft.originalImageUrl) {
-    return { kind: 'image' as const, src: draft.originalImageUrl }
-  }
-  if (mediaTab.value === 'figure') return resolveFigureSrc(draft)
-  if (mediaTab.value === 'analysisFigure' && draft.analysisFigureSvg) {
-    return { kind: 'svg' as const, svg: draft.analysisFigureSvg }
-  }
-  return null
-})
 </script>
 
 <style scoped>
@@ -201,21 +183,13 @@ const activeMedia = computed(() => {
   background: var(--bg-raised);
 }
 
-.media {
-  margin-bottom: 10px;
-}
-
-.media-img {
+.original-img {
   max-width: 100%;
   max-height: 220px;
   object-fit: contain;
   border-radius: 8px;
   display: block;
-}
-
-.media-svg :deep(svg) {
-  max-width: 100%;
-  height: auto;
+  margin-bottom: 10px;
 }
 
 .md :deep(h1),

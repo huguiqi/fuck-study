@@ -136,18 +136,6 @@ export function ensureKnowledgeLeaves(
   return { ids, names: normalized }
 }
 
-/** 写入一题的多知识点关联（全量替换） */
-export function setQuestionKnowledgeLinks(questionId: number, knowledgeIds: number[]): void {
-  const db = getDb()
-  db.prepare('DELETE FROM bank.question_knowledge WHERE question_id = ?').run(questionId)
-  const insert = db.prepare(
-    'INSERT OR IGNORE INTO bank.question_knowledge(question_id, knowledge_id, sort) VALUES (?, ?, ?)'
-  )
-  knowledgeIds.forEach((knowledgeId, index) => {
-    insert.run(questionId, knowledgeId, index)
-  })
-}
-
 export function knowledgeIdsUnder(subjectId: number, grade: number, ids: number[]): number[] {
   if (ids.length === 0) return []
   const all = getDb()
