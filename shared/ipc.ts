@@ -116,6 +116,7 @@ export const IPC = {
   relayHistory: 'relay:history',
 
   importPreview: 'import:preview',
+  importParseDrafts: 'import:parseDrafts',
   importCommit: 'import:commit'
 } as const
 

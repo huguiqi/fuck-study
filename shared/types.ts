@@ -54,8 +54,12 @@ export interface Question {
   subjectId: number
   stage: Stage
   grade: number
+  /** 主/首个知识点（兼容） */
   knowledgeId: number | null
   knowledgeName?: string | null
+  /** 全部知识点 id（含主 KP；关联表就绪时优先） */
+  knowledgeIds?: number[]
+  knowledgeNames?: string[]
   type: QuestionType
   difficulty: number
   stem: string
@@ -142,7 +146,15 @@ export interface QuestionPage {
 export interface NewQuestion {
   subjectId: number
   grade: number
+  /** 主/首个知识点（兼容）；若同时传 knowledgeIds，以 knowledgeIds[0] 为准 */
   knowledgeId?: number | null
+  /**
+   * 全部知识点 tags（knowledge_id ≡ tag）。
+   * SP-18 关联表落地后写入 question_knowledge；未合并时 create 仍落主 knowledge_id。
+   */
+  knowledgeIds?: number[]
+  /** 未解析的 tag 名；create 侧可再匹配 catalog（可选透传） */
+  knowledgePoints?: string[]
   type: QuestionType
   difficulty: number
   stem: string
@@ -151,6 +163,16 @@ export interface NewQuestion {
   solution?: string | null
   score?: number
   source?: string | null
+  /** 图字段：有则透传；列/媒体层由 SP-18 负责 */
+  originalImage?: string | null
+  hasFigure?: boolean
+  figureSvg?: string | null
+  figureImage?: string | null
+  figureUploadImage?: string | null
+  figureSource?: 'svg' | 'image' | 'upload'
+  figureScale?: number
+  figureAlign?: 'left' | 'center' | 'right'
+  analysisFigureSvg?: string | null
 }
 
 export type PaperType = 'practice' | 'exam'

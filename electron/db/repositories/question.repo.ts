@@ -1,6 +1,11 @@
 import { createHash } from 'node:crypto'
 import { getDb } from '../connection'
 import { CUSTOM_QUESTION_ID_BASE } from '../../../shared/constants'
+import {
+  normalizeKnowledgeTags,
+  primaryKnowledgeId,
+  resolveKnowledgeIds
+} from '../../../shared/bank-ai-gate'
 import type {
   NewQuestion,
   Question,
@@ -8,6 +13,10 @@ import type {
   QuestionPage,
   QuestionType
 } from '../../../shared/types'
+import {
+  listQuestionKnowledgeIds,
+  syncQuestionKnowledgeTags
+} from './question-knowledge'
 
 export interface QuestionRow {
   id: number
@@ -43,6 +52,10 @@ function parseJson(value: string | null): unknown {
 }
 
 export function mapQuestion(row: QuestionRow): Question {
+  const knowledgeIds = listQuestionKnowledgeIds(row.id)
+  if (knowledgeIds.length === 0 && row.knowledge_id != null) {
+    knowledgeIds.push(row.knowledge_id)
+  }
   return {
     id: row.id,
     subjectId: row.subject_id,
@@ -50,6 +63,7 @@ export function mapQuestion(row: QuestionRow): Question {
     grade: row.grade,
     knowledgeId: row.knowledge_id,
     knowledgeName: row.knowledge_name ?? null,
+    knowledgeIds,
     type: row.type as QuestionType,
     difficulty: row.difficulty,
     stem: row.stem,
@@ -59,6 +73,68 @@ export function mapQuestion(row: QuestionRow): Question {
     score: row.score,
     source: row.source
   }
+}
+
+function normalizeKnowledgeIds(input: NewQuestion): number[] {
+  if (input.knowledgeIds && input.knowledgeIds.length > 0) {
+    return [...new Set(input.knowledgeIds.filter((id) => Number.isInteger(id) && id > 0))]
+  }
+  const points = normalizeKnowledgeTags(input.knowledgePoints)
+  if (points.length > 0) {
+    try {
+      const catalog = getDb()
+        .prepare(
+          'SELECT id, name FROM bank.knowledge_point WHERE subject_id = ? AND grade = ? ORDER BY sort ASC, id ASC'
+        )
+        .all(input.subjectId, input.grade) as { id: number; name: string }[]
+      const resolved = resolveKnowledgeIds(points, catalog)
+      if (resolved.length > 0) return resolved
+    } catch {
+      // catalog lookup optional
+    }
+  }
+  if (input.knowledgeId != null && input.knowledgeId > 0) return [input.knowledgeId]
+  return []
+}
+
+/** 图列由 SP-18 迁移；未就绪时静默跳过，避免 schema 冲突 */
+function patchQuestionImageFields(questionId: number, input: NewQuestion): void {
+  const db = getDb()
+  let columns: Set<string>
+  try {
+    columns = new Set(
+      (db.prepare('PRAGMA bank.table_info(question)').all() as { name: string }[]).map(
+        (row) => row.name
+      )
+    )
+  } catch {
+    return
+  }
+
+  const updates: string[] = []
+  const params: unknown[] = []
+  const setIf = (column: string, value: unknown): void => {
+    if (!columns.has(column) || value === undefined) return
+    updates.push(`${column} = ?`)
+    params.push(value)
+  }
+
+  setIf('original_image', input.originalImage ?? undefined)
+  if (input.hasFigure !== undefined && columns.has('has_figure')) {
+    updates.push('has_figure = ?')
+    params.push(input.hasFigure ? 1 : 0)
+  }
+  setIf('figure_svg', input.figureSvg ?? undefined)
+  setIf('figure_image', input.figureImage ?? undefined)
+  setIf('figure_upload_image', input.figureUploadImage ?? undefined)
+  setIf('figure_source', input.figureSource ?? undefined)
+  setIf('figure_scale', input.figureScale ?? undefined)
+  setIf('figure_align', input.figureAlign ?? undefined)
+  setIf('analysis_figure_svg', input.analysisFigureSvg ?? undefined)
+
+  if (updates.length === 0) return
+  params.push(questionId)
+  db.prepare(`UPDATE bank.question SET ${updates.join(', ')} WHERE id = ?`).run(...params)
 }
 
 export function fingerprintOf(input: {
@@ -201,6 +277,9 @@ export function createQuestion(input: NewQuestion): Question {
     | undefined
   if (!subject) throw new Error('学科不存在')
 
+  const knowledgeIds = normalizeKnowledgeIds(input)
+  const knowledgeId = primaryKnowledgeId(knowledgeIds, input.knowledgeId ?? null)
+
   const result = db
     .prepare(
       `INSERT INTO bank.question(subject_id, stage, grade, knowledge_id, type, difficulty, stem, options, answer, solution, score, source, fingerprint)
@@ -210,7 +289,7 @@ export function createQuestion(input: NewQuestion): Question {
       input.subjectId,
       subject.stage,
       input.grade,
-      input.knowledgeId ?? null,
+      knowledgeId,
       input.type,
       input.difficulty ?? 2,
       input.stem,
@@ -221,7 +300,11 @@ export function createQuestion(input: NewQuestion): Question {
       input.source ?? '手动录入',
       fingerprint
     )
-  return getQuestion(Number(result.lastInsertRowid))!
+
+  const id = Number(result.lastInsertRowid)
+  syncQuestionKnowledgeTags(id, knowledgeIds)
+  patchQuestionImageFields(id, input)
+  return getQuestion(id)!
 }
 
 export function updateQuestion(id: number, input: NewQuestion): Question {
@@ -239,6 +322,9 @@ export function updateQuestion(id: number, input: NewQuestion): Question {
     options: input.options ?? undefined
   })
 
+  const knowledgeIds = normalizeKnowledgeIds(input)
+  const knowledgeId = primaryKnowledgeId(knowledgeIds, input.knowledgeId ?? null)
+
   db.prepare(
     `UPDATE bank.question SET subject_id = ?, stage = ?, grade = ?, knowledge_id = ?, type = ?,
        difficulty = ?, stem = ?, options = ?, answer = ?, solution = ?, score = ?, source = ?,
@@ -248,7 +334,7 @@ export function updateQuestion(id: number, input: NewQuestion): Question {
     input.subjectId,
     subject.stage,
     input.grade,
-    input.knowledgeId ?? null,
+    knowledgeId,
     input.type,
     input.difficulty ?? 2,
     input.stem,
@@ -260,6 +346,8 @@ export function updateQuestion(id: number, input: NewQuestion): Question {
     fingerprint,
     id
   )
+  syncQuestionKnowledgeTags(id, knowledgeIds)
+  patchQuestionImageFields(id, input)
   return getQuestion(id)!
 }
 

@@ -1,7 +1,13 @@
 import Papa from 'papaparse'
+import {
+  extractImageFields,
+  hasCompleteAnswerAndAnalysis,
+  normalizeKnowledgeTags,
+  type BankGateDraft
+} from '../../shared/bank-ai-gate'
+import type { ImportPreview, ImportResult, QuestionAnswer, QuestionType } from '../../shared/types'
 import { getDb } from './connection'
 import { createQuestion } from './repositories/question.repo'
-import type { ImportPreview, ImportResult, QuestionAnswer, QuestionType } from '../../shared/types'
 
 const HEADER_ALIASES: Record<string, string> = {
   学科: 'subject',
@@ -12,16 +18,24 @@ const HEADER_ALIASES: Record<string, string> = {
   type: 'type',
   题干: 'stem',
   stem: 'stem',
+  text: 'stem',
+  questionText: 'stem',
   选项: 'options',
   options: 'options',
   答案: 'answer',
   answer: 'answer',
+  answerText: 'answer',
   解析: 'solution',
   solution: 'solution',
+  analysis: 'solution',
   难度: 'difficulty',
   difficulty: 'difficulty',
+  difficultyStars: 'difficulty',
   知识点: 'knowledge',
-  knowledge: 'knowledge'
+  knowledge: 'knowledge',
+  knowledgePoints: 'knowledge',
+  tags: 'knowledge',
+  考点: 'knowledge'
 }
 
 const TYPE_ALIASES: Record<string, QuestionType> = {
@@ -154,6 +168,53 @@ function parseRows(raw: string, fileName: string): Record<string, unknown>[] {
   return rows.map(normalizeRow).filter((row) => String(row.stem ?? '').trim())
 }
 
+function mapDifficulty(value: unknown): number {
+  const difficulty = Number(value ?? 2)
+  if ([1, 2, 3].includes(difficulty)) return difficulty
+  // difficultyStars 1-5 → 1-3
+  if (difficulty >= 1 && difficulty <= 5) {
+    if (difficulty <= 2) return 1
+    if (difficulty === 3) return 2
+    return 3
+  }
+  return 2
+}
+
+function rowToGateDraft(row: Record<string, unknown>): BankGateDraft {
+  const typeKey = String(row.type ?? row.questionType ?? 'single').trim()
+  const type = TYPE_ALIASES[typeKey] ?? TYPE_ALIASES[typeKey.toLowerCase()] ?? 'short_answer'
+  const grade = Number(row.grade ?? 1)
+  const stem = String(row.stem ?? '').trim()
+  const options = parseOptions(row.options)
+  let answerText = ''
+  try {
+    const answer = parseAnswer(type, row.answer, options)
+    answerText =
+      typeof answer === 'string' || typeof answer === 'number'
+        ? String(answer)
+        : JSON.stringify(answer)
+  } catch {
+    answerText = row.answer == null ? '' : String(row.answer).trim()
+  }
+  const solution = row.solution ? String(row.solution).trim() : ''
+  const images = extractImageFields(row)
+  return {
+    subjectName: String(row.subject ?? '数学').trim() || '数学',
+    grade: Number.isInteger(grade) && grade >= 1 && grade <= 12 ? grade : 1,
+    type,
+    difficulty: mapDifficulty(row.difficulty),
+    stem,
+    options,
+    answerText,
+    solution,
+    score: 2,
+    source: '批量导入',
+    knowledgePoints: normalizeKnowledgeTags(row.knowledge),
+    skippedAi: hasCompleteAnswerAndAnalysis(answerText, solution),
+    ...images
+  }
+}
+
 export function parseImportSource(raw: string, fileName: string): ImportPreview {
   const normalized = parseRows(raw, fileName)
   if (normalized.length === 0) throw new Error('没有解析到有效题目，请检查表头与内容')
@@ -164,6 +225,13 @@ export function parseImportSource(raw: string, fileName: string): ImportPreview 
     preview: normalized.slice(0, 5),
     columns: Object.keys(normalized[0])
   }
+}
+
+/** 闸门用：解析全部草稿，不入库 */
+export function parseImportDrafts(raw: string, fileName: string): BankGateDraft[] {
+  const normalized = parseRows(raw, fileName)
+  if (normalized.length === 0) throw new Error('没有解析到有效题目，请检查表头与内容')
+  return normalized.map(rowToGateDraft)
 }
 
 export function commitImportSource(raw: string, fileName: string): ImportResult {
@@ -185,35 +253,39 @@ export function commitImport(rows: Record<string, unknown>[]): ImportResult {
   rows.forEach((raw, index) => {
     const row = normalizeRow(raw)
     try {
-      const subjectName = String(row.subject ?? '数学').trim()
-      const subjectId = subjectByName.get(subjectName)
-      if (!subjectId) throw new Error(`未知学科：${subjectName}`)
+      const draft = rowToGateDraft(row)
+      const subjectId = subjectByName.get(draft.subjectName ?? '数学')
+      if (!subjectId) throw new Error(`未知学科：${draft.subjectName}`)
 
-      const typeKey = String(row.type ?? 'single').trim()
-      const type = TYPE_ALIASES[typeKey]
-      if (!type) throw new Error(`未知题型：${typeKey}`)
+      const type = draft.type as QuestionType
+      if (!TYPE_ALIASES[type] && !Object.values(TYPE_ALIASES).includes(type)) {
+        throw new Error(`未知题型：${draft.type}`)
+      }
 
-      const grade = Number(row.grade ?? 1)
-      if (!Number.isInteger(grade) || grade < 1 || grade > 12) throw new Error('年级不合法')
-
-      const stem = String(row.stem ?? '').trim()
-      if (!stem) throw new Error('题干为空')
-
-      const options = parseOptions(row.options)
-      const answer = parseAnswer(type, row.answer, options)
-      const difficulty = Number(row.difficulty ?? 2)
+      const options = draft.options
+      const answer = parseAnswer(type, draft.answerText || row.answer, options)
 
       createQuestion({
         subjectId,
-        grade,
+        grade: draft.grade,
         type,
-        difficulty: [1, 2, 3].includes(difficulty) ? difficulty : 2,
-        stem,
+        difficulty: draft.difficulty,
+        stem: draft.stem,
         options,
         answer,
-        solution: row.solution ? String(row.solution) : null,
+        solution: draft.solution || null,
         score: 2,
-        source: '批量导入'
+        source: draft.source ?? '批量导入',
+        knowledgePoints: draft.knowledgePoints,
+        originalImage: draft.originalImage,
+        hasFigure: draft.hasFigure,
+        figureSvg: draft.figureSvg,
+        figureImage: draft.figureImage,
+        figureUploadImage: draft.figureUploadImage,
+        figureSource: draft.figureSource,
+        figureScale: draft.figureScale,
+        figureAlign: draft.figureAlign,
+        analysisFigureSvg: draft.analysisFigureSvg
       })
       inserted += 1
     } catch (error) {

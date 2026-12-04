@@ -1,4 +1,5 @@
 import { IPC } from '@shared/ipc'
+import type { BankGateDraft } from '@shared/bank-ai-gate'
 import type {
   AchievementItem,
   AnswerRecord,
@@ -320,6 +321,12 @@ export const statsApi = {
 export const importApi = {
   preview: (raw: string, fileName: string) =>
     invoke<ImportPreview>(IPC.importPreview, { raw, fileName }),
+  /** 闸门用：解析草稿不入库（CSV/JSON） */
+  parseDrafts: (raw: string, fileName: string) =>
+    invoke<BankGateDraft[]>(IPC.importParseDrafts, {
+      raw,
+      fileName
+    }),
   commit: (raw: string, fileName: string) =>
     invoke<ImportResult>(IPC.importCommit, { raw, fileName })
 }
