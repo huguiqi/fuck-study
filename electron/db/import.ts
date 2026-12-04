@@ -186,7 +186,7 @@ function rowToGateDraft(row: Record<string, unknown>): BankGateDraft {
   const grade = Number(row.grade ?? 1)
   const stem = String(row.stem ?? '').trim()
   const options = parseOptions(row.options)
-  let answerText = ''
+  let answerText: string
   try {
     const answer = parseAnswer(type, row.answer, options)
     answerText =

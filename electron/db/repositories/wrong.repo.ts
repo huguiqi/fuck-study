@@ -175,7 +175,7 @@ export function addWrongEntry(input: WrongBookAddInput): WrongBookAddResult {
   })
 
   const media = mediaFromInput(input)
-  let linkMode: WrongBookAddResult['linkMode'] = 'created'
+  let linkMode: WrongBookAddResult['linkMode']
   let questionId: number
 
   if (input.existingQuestionId) {
