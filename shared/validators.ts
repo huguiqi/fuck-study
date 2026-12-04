@@ -170,14 +170,41 @@ export const wrongAnalyzeImageSchema = z.object({
   imageBase64: z.string().min(32, '图片数据为空'),
   subjectHint: z.string().max(100).nullable().optional(),
   gradeSemester: z.string().max(100).nullable().optional(),
-  defaultGrade: z.number().int().min(1).max(12).optional()
+  defaultGrade: z.number().int().min(1).max(12).optional(),
+  userId: z.number().int().positive().optional()
 })
 
 export const wrongAnalyzeTextSchema = z.object({
   questionText: z.string().trim().min(1, '题干不能为空').max(20000),
   subjectHint: z.string().max(100).nullable().optional(),
   gradeSemester: z.string().max(100).nullable().optional(),
-  defaultGrade: z.number().int().min(1).max(12).optional()
+  defaultGrade: z.number().int().min(1).max(12).optional(),
+  userId: z.number().int().positive().optional()
+})
+
+export const wrongAiStatusSchema = z.object({
+  userId: z.number().int().positive().optional()
+})
+
+export const aiGetUserProviderSchema = z.object({
+  userId: z.number().int().positive(),
+  provider: z.string().min(1).max(64).optional()
+})
+
+export const aiSetUserProviderSchema = z.object({
+  userId: z.number().int().positive(),
+  provider: z.string().min(1).max(64),
+  clearApiKey: z.boolean().optional(),
+  override: z
+    .object({
+      apiKey: z.string().max(500).optional(),
+      baseUrl: z.string().max(500).optional(),
+      model: z.string().max(200).optional(),
+      endpoint: z.string().max(500).optional(),
+      deployment: z.string().max(200).optional(),
+      apiVersion: z.string().max(64).optional()
+    })
+    .optional()
 })
 
 export const minimaxCodeSiteSchema = z.enum(['cn', 'global']).default('cn')

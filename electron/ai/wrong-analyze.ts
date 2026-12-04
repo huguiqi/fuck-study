@@ -67,8 +67,8 @@ function parseGrade(raw: string | undefined, fallback: number): number {
   return fallback
 }
 
-function ensureConfigured(): void {
-  const status = aiStatus()
+function ensureConfigured(userId?: number | null): void {
+  const status = aiStatus(userId)
   if (!status.configured) {
     throw new Error(status.hint || 'AI 未配置')
   }
@@ -115,14 +115,16 @@ export async function analyzeWrongImage(input: {
   subjectHint?: string | null
   gradeSemester?: string | null
   defaultGrade?: number
+  userId?: number | null
 }): Promise<WrongBookAiDraft> {
-  ensureConfigured()
+  ensureConfigured(input.userId)
   const image = parseDataUrl(input.imageBase64)
   const prompt = generateAnalyzeRequest(input.subjectHint, input.gradeSemester)
   const text = await completeChat({
     system: prompt.system,
     user: prompt.user,
-    image: { base64: image.base64, mimeType: image.mimeType }
+    image: { base64: image.base64, mimeType: image.mimeType },
+    userId: input.userId
   })
   const parsed = parseQuestionResponse(text, 'analyze')
   return toDraft(parsed, {
@@ -137,14 +139,19 @@ export async function analyzeWrongText(input: {
   subjectHint?: string | null
   gradeSemester?: string | null
   defaultGrade?: number
+  userId?: number | null
 }): Promise<WrongBookAiDraft> {
-  ensureConfigured()
+  ensureConfigured(input.userId)
   const questionText = input.questionText.trim()
   if (!questionText) throw new Error('题干不能为空')
   if (questionText.length > 20000) throw new Error('题干过长')
 
   const prompt = generateReanswerRequest(questionText, input.subjectHint, input.gradeSemester)
-  const text = await completeChat({ system: prompt.system, user: prompt.user })
+  const text = await completeChat({
+    system: prompt.system,
+    user: prompt.user,
+    userId: input.userId
+  })
   const parsed = parseQuestionResponse(text, 'reanswer')
   return toDraft(parsed, {
     subjectHint: input.subjectHint,

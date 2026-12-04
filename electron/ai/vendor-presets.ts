@@ -137,6 +137,15 @@ export function isVendorProvider(provider: unknown): provider is VendorProviderI
   return typeof provider === 'string' && Object.prototype.hasOwnProperty.call(VENDOR_PRESETS, provider)
 }
 
+export function getVendorName(provider: VendorProviderId, language: string): string {
+  const preset = VENDOR_PRESETS[provider]
+  return language === 'zh' ? preset.name : preset.nameEn
+}
+
+export function hasDefaultApiKey(provider: VendorProviderId): boolean {
+  return Boolean((VENDOR_PRESETS[provider] as VendorPreset).defaultApiKey)
+}
+
 export function resolveVendorConfig(
   provider: VendorProviderId,
   overrides?: { apiKey?: string; baseUrl?: string; model?: string }

@@ -7,7 +7,10 @@
     :dismissable-mask="false"
     :draggable="false"
   >
-    <p class="hint">{{ t.wrongbook.aiHint }}</p>
+    <p class="hint">
+      {{ t.wrongbook.aiHint }}
+      <RouterLink class="settings-link" to="/settings">{{ t.wrongbook.aiOpenSettings }}</RouterLink>
+    </p>
 
     <div class="status" :class="{ ok: status?.configured, bad: status && !status.configured }">
       <template v-if="statusLoading"><i class="pi pi-spin pi-spinner" /> {{ t.common.status.loading }}</template>
@@ -17,7 +20,7 @@
       </template>
     </div>
 
-    <div class="minimax-box">
+    <div v-if="isMiniMaxCodeProvider" class="minimax-box">
       <div class="minimax-head">
         <strong>{{ t.wrongbook.minimaxCode }}</strong>
         <span class="muted small">
@@ -118,6 +121,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { RouterLink } from 'vue-router'
 import Button from 'primevue/button'
 import Dialog from 'primevue/dialog'
 import Select from 'primevue/select'
@@ -167,6 +171,11 @@ const subjectHint = computed(() => {
   return props.subjects.find((subject) => subject.id === subjectId.value)?.name ?? null
 })
 
+const isMiniMaxCodeProvider = computed(() => {
+  const provider = status.value?.provider
+  return provider === 'minimax-code' || provider === 'minimax-code-global'
+})
+
 const canAnalyze = computed(() => {
   if (!status.value?.configured) return false
   if (mode.value === 'text') return questionText.value.trim().length > 0
@@ -189,8 +198,9 @@ watch(visible, (open) => {
 async function loadStatus(): Promise<void> {
   statusLoading.value = true
   try {
-    status.value = await wrongApi.aiStatus()
-    mmStatus.value = await wrongApi.minimaxCodeStatus('cn')
+    status.value = await wrongApi.aiStatus(props.userId)
+    const site = status.value.provider === 'minimax-code-global' ? 'global' : 'cn'
+    mmStatus.value = await wrongApi.minimaxCodeStatus(site)
   } catch (error) {
     status.value = {
       configured: false,
@@ -212,15 +222,20 @@ function stopPoll(): void {
   mmPolling.value = false
 }
 
+function minimaxSite(): 'cn' | 'global' {
+  return status.value?.provider === 'minimax-code-global' ? 'global' : 'cn'
+}
+
 async function startMiniMaxLogin(): Promise<void> {
   stopPoll()
+  const site = minimaxSite()
   try {
-    const login = await wrongApi.minimaxCodeLoginStart('cn')
+    const login = await wrongApi.minimaxCodeLoginStart(site)
     mmPolling.value = true
     pollTimer = setInterval(() => {
       void (async () => {
         try {
-          const result = await wrongApi.minimaxCodeLoginPoll('cn')
+          const result = await wrongApi.minimaxCodeLoginPoll(site)
           if (result.status === 'ok') {
             stopPoll()
             await loadStatus()
@@ -243,7 +258,7 @@ async function startMiniMaxLogin(): Promise<void> {
 async function manualCheckin(): Promise<void> {
   mmChecking.value = true
   try {
-    const record = await wrongApi.minimaxCodeCheckin('cn')
+    const record = await wrongApi.minimaxCodeCheckin(minimaxSite())
     await loadStatus()
     toast.add({
       severity: record.status === 'failed' ? 'error' : 'success',
@@ -259,7 +274,7 @@ async function manualCheckin(): Promise<void> {
 }
 
 async function doLogout(): Promise<void> {
-  await wrongApi.minimaxCodeLogout('cn')
+  await wrongApi.minimaxCodeLogout(minimaxSite())
   await loadStatus()
 }
 
@@ -293,7 +308,8 @@ async function runAnalyze(): Promise<void> {
   try {
     const common = {
       subjectHint: subjectHint.value,
-      defaultGrade: props.defaultGrade ?? 1
+      defaultGrade: props.defaultGrade ?? 1,
+      userId: props.userId
     }
     draft.value =
       mode.value === 'text'
@@ -319,6 +335,16 @@ function onSaved(): void {
   font-size: 12.5px;
   line-height: 1.65;
   color: var(--ink-faint);
+}
+
+.settings-link {
+  margin-left: 6px;
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.settings-link:hover {
+  text-decoration: underline;
 }
 
 .status {

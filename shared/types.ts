@@ -318,6 +318,38 @@ export interface WrongBookAiStatus {
   hint: string
 }
 
+export interface AiProviderListItem {
+  id: string
+  name: string
+  nameEn: string
+  authKind: 'api-key' | 'oauth' | 'unsupported'
+  defaultBaseUrl: string
+  defaultModel: string
+  consoleUrl: string
+  fields: string[]
+  isDefault: boolean
+}
+
+export interface AiProviderOverride {
+  apiKey?: string
+  baseUrl?: string
+  model?: string
+  endpoint?: string
+  deployment?: string
+  apiVersion?: string
+}
+
+export interface UserAiProviderView {
+  userId: number
+  provider: string
+  override: AiProviderOverride
+  hasApiKey: boolean
+  configured: boolean
+  hint: string
+  model: string
+  baseUrl: string
+}
+
 export interface WrongBookFilter {
   userId: number
   subjectId?: number

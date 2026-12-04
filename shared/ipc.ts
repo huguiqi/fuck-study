@@ -45,6 +45,10 @@ export const IPC = {
   wrongMinimaxCodeLoginPoll: 'wrong:minimaxCodeLoginPoll',
   wrongMinimaxCodeLogout: 'wrong:minimaxCodeLogout',
   wrongMinimaxCodeCheckin: 'wrong:minimaxCodeCheckin',
+  // U4：全局预置 + 按用户选择
+  aiListProviders: 'ai:listProviders',
+  aiGetUserProvider: 'ai:getUserProvider',
+  aiSetUserProvider: 'ai:setUserProvider',
   wrongMaster: 'wrong:master',
   wrongRemove: 'wrong:remove',
   wrongSummary: 'wrong:summary',

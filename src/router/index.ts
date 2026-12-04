@@ -87,6 +87,12 @@ const routes: RouteRecordRaw[] = [
         meta: { title: t.stats.title, subtitle: t.nav.statsDesc }
       },
       {
+        path: 'settings',
+        name: 'settings',
+        component: () => import('@/views/settings/SettingsView.vue'),
+        meta: { title: t.settings.title, subtitle: t.nav.settingsDesc }
+      },
+      {
         path: 'incentive/daily',
         name: 'incentive-daily',
         component: () => import('@/views/incentive/DailyChallengeView.vue'),

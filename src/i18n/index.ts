@@ -17,6 +17,7 @@ import { challenge } from './challenge'
 import { family } from './family'
 import { portfolio } from './portfolio'
 import { relay } from './relay'
+import { settings } from './settings'
 
 export const t = {
   common,
@@ -37,5 +38,6 @@ export const t = {
   challenge,
   family,
   portfolio,
-  relay
+  relay,
+  settings
 }

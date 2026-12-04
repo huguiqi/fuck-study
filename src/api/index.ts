@@ -48,6 +48,9 @@ import type {
   TrendPoint,
   User,
   WeeklyGoal,
+  AiProviderListItem,
+  AiProviderOverride,
+  UserAiProviderView,
   WrongBookAddInput,
   WrongBookAiDraft,
   WrongBookAiStatus,
@@ -219,18 +222,21 @@ export const wrongApi = {
     invoke<WrongBookImportPreview>(IPC.wrongImportPreview, { raw, fileName }),
   importCommit: (input: WrongBookImportInput) =>
     invoke<WrongBookImportResult>(IPC.wrongImportCommit, input),
-  aiStatus: () => invoke<WrongBookAiStatus>(IPC.wrongAiStatus),
+  aiStatus: (userId?: number) =>
+    invoke<WrongBookAiStatus>(IPC.wrongAiStatus, userId ? { userId } : {}),
   analyzeImage: (input: {
     imageBase64: string
     subjectHint?: string | null
     gradeSemester?: string | null
     defaultGrade?: number
+    userId?: number
   }) => invoke<WrongBookAiDraft>(IPC.wrongAnalyzeImage, input),
   analyzeText: (input: {
     questionText: string
     subjectHint?: string | null
     gradeSemester?: string | null
     defaultGrade?: number
+    userId?: number
   }) => invoke<WrongBookAiDraft>(IPC.wrongAnalyzeText, input),
   minimaxCodeStatus: (site: 'cn' | 'global' = 'cn') =>
     invoke<{
@@ -282,6 +288,18 @@ export const wrongApi = {
       mastered: number
       bySubject: { subjectId: number; name: string; count: number }[]
     }>(IPC.wrongSummary, { userId })
+}
+
+export const aiApi = {
+  listProviders: () => invoke<AiProviderListItem[]>(IPC.aiListProviders),
+  getUserProvider: (userId: number, provider?: string) =>
+    invoke<UserAiProviderView>(IPC.aiGetUserProvider, { userId, provider }),
+  setUserProvider: (input: {
+    userId: number
+    provider: string
+    override?: AiProviderOverride
+    clearApiKey?: boolean
+  }) => invoke<UserAiProviderView>(IPC.aiSetUserProvider, input)
 }
 
 export const statsApi = {

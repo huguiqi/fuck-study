@@ -76,7 +76,10 @@ const groups = computed(() => [
   {
     key: 'manage',
     label: t.nav.groupManage,
-    items: [{ key: 'admin', label: t.nav.admin, icon: 'pi pi-database', to: '/admin/questions' }]
+    items: [
+      { key: 'admin', label: t.nav.admin, icon: 'pi pi-database', to: '/admin/questions' },
+      { key: 'settings', label: t.nav.settings, icon: 'pi pi-cog', to: '/settings' }
+    ]
   }
 ])
 

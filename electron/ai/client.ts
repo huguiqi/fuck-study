@@ -14,8 +14,9 @@ export async function completeChat(input: {
   system: string
   user: string
   image?: CompletionImage
+  userId?: number | null
 }): Promise<string> {
-  const cfg = resolveAiRuntimeConfig()
+  const cfg = resolveAiRuntimeConfig(input.userId)
   if (!cfg.configured) {
     throw new Error(`AI_AUTH_ERROR: ${cfg.provider} 未配置`)
   }
@@ -123,9 +124,13 @@ async function completeOpenAiCompatible(
     const isAzure = cfg.provider === 'azure'
     let url: string
     if (isAzure) {
-      const endpoint = (process.env.AZURE_OPENAI_ENDPOINT || '').replace(/\/+$/, '')
-      const deployment = process.env.AZURE_OPENAI_DEPLOYMENT || cfg.model
-      const version = process.env.AZURE_OPENAI_API_VERSION || '2024-06-01'
+      const endpoint = (cfg.azure?.endpoint || process.env.AZURE_OPENAI_ENDPOINT || '').replace(
+        /\/+$/,
+        ''
+      )
+      const deployment = cfg.azure?.deployment || process.env.AZURE_OPENAI_DEPLOYMENT || cfg.model
+      const version =
+        cfg.azure?.apiVersion || process.env.AZURE_OPENAI_API_VERSION || '2024-06-01'
       url = `${endpoint}/openai/deployments/${deployment}/chat/completions?api-version=${version}`
     } else {
       url = `${cfg.baseUrl.replace(/\/+$/, '')}/chat/completions`

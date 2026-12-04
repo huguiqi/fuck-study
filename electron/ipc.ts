@@ -52,6 +52,11 @@ import {
 } from './db/repositories/wrong.repo'
 import { commitWrongImport, previewWrongImport } from './db/wrong-import'
 import { aiStatus, analyzeWrongImage, analyzeWrongText } from './ai/wrong-analyze'
+import {
+  getUserAiProvider,
+  listAiProviders,
+  setUserAiProviderService
+} from './ai/user-provider-service'
 import { logout as minimaxLogout, pollLogin, startLogin } from './ai/minimax-code/auth'
 import {
   minimaxCodeAccountStatus,
@@ -136,6 +141,9 @@ import {
   wrongFilterSchema,
   wrongAnalyzeImageSchema,
   wrongAnalyzeTextSchema,
+  wrongAiStatusSchema,
+  aiGetUserProviderSchema,
+  aiSetUserProviderSchema,
   wrongImportCommitSchema,
   wrongImportPreviewSchema
 } from '../shared/validators'
@@ -382,7 +390,10 @@ export function registerIpcHandlers(): void {
     return commitWrongImport(input)
   })
 
-  handle(IPC.wrongAiStatus, () => aiStatus())
+  handle(IPC.wrongAiStatus, (payload) => {
+    const input = validate(wrongAiStatusSchema, payload)
+    return aiStatus(input.userId)
+  })
 
   handle(IPC.wrongAnalyzeImage, (payload) => {
     const input = validate(wrongAnalyzeImageSchema, payload)
@@ -392,6 +403,22 @@ export function registerIpcHandlers(): void {
   handle(IPC.wrongAnalyzeText, (payload) => {
     const input = validate(wrongAnalyzeTextSchema, payload)
     return analyzeWrongText(input)
+  })
+
+  handle(IPC.aiListProviders, () => listAiProviders())
+
+  handle(IPC.aiGetUserProvider, (payload) => {
+    const input = validate(aiGetUserProviderSchema, payload)
+    return getUserAiProvider(input.userId, input.provider)
+  })
+
+  handle(IPC.aiSetUserProvider, (payload) => {
+    const input = validate(aiSetUserProviderSchema, payload)
+    return setUserAiProviderService(input.userId, {
+      provider: input.provider,
+      override: input.override,
+      clearApiKey: input.clearApiKey
+    })
   })
 
   const minimaxSiteFrom = (payload: unknown) => {

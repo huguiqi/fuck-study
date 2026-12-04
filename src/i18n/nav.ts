@@ -20,5 +20,6 @@ export const nav = {
   switchUser: '切换账号',
   currentUser: '当前账号',
   settings: '设置',
+  settingsDesc: '账号级 AI 提供商与本机偏好',
   hint: 'Alt+1~4 快速切换页面'
 }

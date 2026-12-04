@@ -11,8 +11,8 @@ export const runtimeConfig = {
   /** 打印压测时把 PDF 写到固定路径 */
   printTestOutput: process.env.PRINT_TEST_OUTPUT ?? '',
   /**
-   * 错题 AI（与 wrong-notebook 一致）：AI_PROVIDER 默认 minimax-code（OAuth + 自动签到）；
-   * 也可用 minimax / openai / qwen 等 API Key 渠道。凭据仅本机，勿入库。
+   * 错题 AI：无用户偏好时的环境变量回退（默认 minimax-code）。
+   * 登录用户以 userData/ai-user-prefs/<userId>.json 为准；密钥仅本机，勿入库。
    */
   aiProvider: process.env.AI_PROVIDER ?? 'minimax-code'
 }

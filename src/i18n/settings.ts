@@ -1,0 +1,27 @@
+export const settings = {
+  title: '设置',
+  desc: '当前登录用户的本机偏好；换用户互不串。',
+  aiSection: 'AI 提供商',
+  aiSectionDesc:
+    '从全局预置中选择渠道，并填写自己的 Key / URL / Model。默认 minimax-code（OAuth + 自动签到）。密钥仅存本机 userData，不入库、不进仓库。',
+  provider: '提供商',
+  apiKey: 'API Key',
+  apiKeyPlaceholder: '留空保存则保留原密钥；填写新值以更新',
+  apiKeySaved: '已保存密钥（脱敏显示）',
+  clearApiKey: '清除密钥',
+  baseUrl: 'Base URL',
+  model: '模型',
+  endpoint: 'Azure Endpoint',
+  deployment: 'Deployment',
+  apiVersion: 'API Version',
+  console: '打开控制台',
+  save: '保存',
+  saved: '已保存',
+  statusOk: '已配置可用',
+  statusBad: '尚未可用',
+  oauthHint: '此渠道使用设备码 OAuth，请在下方登录；Token 存 userData/minimax-code.json。',
+  unsupportedHint: '该渠道预置已登记，但 Electron 侧尚未接入调用（请改用其它渠道）。',
+  defaultBadge: '默认',
+  goWrongbook: '去错题本试用 AI',
+  storageNote: '存储：userData/ai-user-prefs/<userId>.json（按用户隔离）'
+}
