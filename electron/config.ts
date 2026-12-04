@@ -9,5 +9,10 @@ export const runtimeConfig = {
   /** electron-vite 开发服务器地址 */
   rendererUrl: process.env.ELECTRON_RENDERER_URL ?? '',
   /** 打印压测时把 PDF 写到固定路径 */
-  printTestOutput: process.env.PRINT_TEST_OUTPUT ?? ''
+  printTestOutput: process.env.PRINT_TEST_OUTPUT ?? '',
+  /**
+   * 错题 AI（与 wrong-notebook 一致）：AI_PROVIDER 默认 minimax；
+   * 密钥读对应前缀 *_API_KEY / *_BASE_URL / *_MODEL，仅本机环境变量，勿入库。
+   */
+  aiProvider: process.env.AI_PROVIDER ?? 'minimax'
 }

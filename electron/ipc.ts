@@ -51,6 +51,7 @@ import {
   wrongSummary
 } from './db/repositories/wrong.repo'
 import { commitWrongImport, previewWrongImport } from './db/wrong-import'
+import { aiStatus, analyzeWrongImage, analyzeWrongText } from './ai/wrong-analyze'
 import { overview, subjectStats, trend } from './db/repositories/stats.repo'
 import {
   achievements,
@@ -127,6 +128,8 @@ import {
   verifyPinSchema,
   wrongAddSchema,
   wrongFilterSchema,
+  wrongAnalyzeImageSchema,
+  wrongAnalyzeTextSchema,
   wrongImportCommitSchema,
   wrongImportPreviewSchema
 } from '../shared/validators'
@@ -371,6 +374,18 @@ export function registerIpcHandlers(): void {
   handle(IPC.wrongImportCommit, (payload) => {
     const input = validate(wrongImportCommitSchema, payload)
     return commitWrongImport(input)
+  })
+
+  handle(IPC.wrongAiStatus, () => aiStatus())
+
+  handle(IPC.wrongAnalyzeImage, (payload) => {
+    const input = validate(wrongAnalyzeImageSchema, payload)
+    return analyzeWrongImage(input)
+  })
+
+  handle(IPC.wrongAnalyzeText, (payload) => {
+    const input = validate(wrongAnalyzeTextSchema, payload)
+    return analyzeWrongText(input)
   })
 
   handle(IPC.wrongMaster, (payload) => {

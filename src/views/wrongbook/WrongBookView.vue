@@ -22,6 +22,13 @@
           @click="openImport"
         />
         <Button
+          :label="t.wrongbook.aiEntry"
+          icon="pi pi-bolt"
+          size="small"
+          outlined
+          @click="openAi"
+        />
+        <Button
           :label="t.wrongbook.practiceWrong"
           icon="pi pi-play"
           size="small"
@@ -122,6 +129,15 @@
       @imported="onImported"
     />
 
+    <WrongBookAiDialog
+      v-model:visible="aiVisible"
+      :subjects="subjects"
+      :user-id="userId"
+      :default-subject-id="subjectId || null"
+      :default-grade="auth.currentUser?.grade ?? (grade || null)"
+      @saved="onAdded"
+    />
+
     <Dialog
       v-model:visible="removeVisible"
       modal
@@ -152,6 +168,7 @@ import { t } from '@/i18n'
 import { ALL_TYPES, GRADE_LABEL } from '@shared/constants'
 import type { PracticeConfig, Subject, WrongBookItem } from '@shared/types'
 import WrongBookAddDialog from '@/components/wrongbook/WrongBookAddDialog.vue'
+import WrongBookAiDialog from '@/components/wrongbook/WrongBookAiDialog.vue'
 import WrongBookCard from '@/components/wrongbook/WrongBookCard.vue'
 import WrongBookDetailDialog from '@/components/wrongbook/WrongBookDetailDialog.vue'
 import WrongBookImportDialog from '@/components/wrongbook/WrongBookImportDialog.vue'
@@ -177,6 +194,7 @@ const detailVisible = ref(false)
 const active = ref<WrongBookItem | null>(null)
 const addVisible = ref(false)
 const importVisible = ref(false)
+const aiVisible = ref(false)
 const removeVisible = ref(false)
 const removeTarget = ref<WrongBookItem | null>(null)
 const removing = ref(false)
@@ -273,6 +291,10 @@ function openAdd(): void {
 
 function openImport(): void {
   importVisible.value = true
+}
+
+function openAi(): void {
+  aiVisible.value = true
 }
 
 async function onAdded(): Promise<void> {

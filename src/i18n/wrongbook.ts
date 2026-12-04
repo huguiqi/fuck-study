@@ -68,5 +68,19 @@ export const wrongbook = {
   importReselect: '重新选择',
   importNeedSubject: '请选择默认学科（或保证 JSON 每题都有可识别的 subject）',
   importSuccess: (inserted: number, linked: number) =>
-    `新建 ${inserted} 题，关联已有题 ${linked} 题并写入错题本`
+    `新建 ${inserted} 题，关联已有题 ${linked} 题并写入错题本`,
+  aiEntry: 'AI 识别',
+  aiTitle: 'AI 录入错题',
+  aiHint: '文字解题或图片识题后需人工校对再入库。密钥仅本机环境变量（与 wrong-notebook 一致，默认 AI_PROVIDER=minimax）。',
+  aiTabText: '文字 AI',
+  aiTabImage: '图片 OCR',
+  aiTextPlaceholder: '粘贴或输入题干，AI 将补全答案与解析…',
+  aiAnalyze: '开始识别',
+  aiAnalyzing: '识别中…',
+  aiPickImage: '选择图片',
+  aiImageHint: '支持 jpeg / png / webp（请先在本机转为这些格式；不上传 HEIC 原文件）',
+  aiNotConfigured: 'AI 未配置',
+  aiReviewTitle: '校对后入库',
+  aiReviewHint: '请核对题干、答案与解析，确认后再加入错题本。',
+  aiBack: '返回修改输入'
 }

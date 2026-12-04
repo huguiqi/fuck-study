@@ -295,6 +295,29 @@ export interface WrongBookAddInput {
   score?: number
 }
 
+/** AI 识别/解题后的校对草稿（入本前人工确认） */
+export interface WrongBookAiDraft {
+  stem: string
+  answerText?: string
+  solution?: string
+  subjectName?: string
+  grade?: number
+  type?: QuestionType
+  difficulty?: number
+  knowledgePoints?: string[]
+  source?: string
+  wrongAnswerText?: string
+  mistakeAnalysis?: string
+}
+
+export interface WrongBookAiStatus {
+  configured: boolean
+  provider: string
+  model: string
+  baseUrl: string
+  hint: string
+}
+
 export interface WrongBookFilter {
   userId: number
   subjectId?: number

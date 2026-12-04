@@ -2,12 +2,12 @@
   <Dialog
     v-model:visible="visible"
     modal
-    :header="t.wrongbook.addTitle"
+    :header="dialogHeader"
     :style="{ width: 'min(640px, 94vw)' }"
     :dismissable-mask="false"
     :draggable="false"
   >
-    <p class="add-hint">{{ t.wrongbook.addHint }}</p>
+    <p class="add-hint">{{ dialogHint }}</p>
     <div class="form-grid">
       <label class="field">
         <span>{{ t.wrongbook.formSubject }} *</span>
@@ -105,7 +105,8 @@ import type {
   QuestionAnswer,
   QuestionType,
   Subject,
-  WrongBookAddInput
+  WrongBookAddInput,
+  WrongBookAiDraft
 } from '@shared/types'
 
 interface KnowledgeOption {
@@ -131,6 +132,8 @@ const props = defineProps<{
   userId: number
   defaultSubjectId?: number | null
   defaultGrade?: number | null
+  /** AI 校对预填；有值时标题改用校对文案 */
+  draft?: WrongBookAiDraft | null
 }>()
 
 const visible = defineModel<boolean>('visible', { required: true })
@@ -154,10 +157,12 @@ const showOptions = computed(
   () => form.type === 'single' || form.type === 'multiple' || form.type === 'judge' || form.type === 'sorting'
 )
 const knowledgeOptions = computed(() => flattenKnowledge(knowledgeTree.value))
+const dialogHeader = computed(() => (props.draft ? t.wrongbook.aiReviewTitle : t.wrongbook.addTitle))
+const dialogHint = computed(() => (props.draft ? t.wrongbook.aiReviewHint : t.wrongbook.addHint))
 
 watch(visible, (open) => {
   if (!open) return
-  Object.assign(form, createEmptyForm())
+  Object.assign(form, props.draft ? formFromDraft(props.draft) : createEmptyForm())
   void loadKnowledge()
 })
 
@@ -180,6 +185,31 @@ function createEmptyForm(): AddForm {
     answerText: '',
     solution: '',
     source: ''
+  }
+}
+
+function resolveSubjectId(name?: string): number | null {
+  if (name) {
+    const hit = props.subjects.find(
+      (subject) => subject.name === name || subject.name === name.replace(/学科$/, '')
+    )
+    if (hit) return hit.id
+  }
+  return props.defaultSubjectId || props.subjects[0]?.id || null
+}
+
+function formFromDraft(draft: WrongBookAiDraft): AddForm {
+  return {
+    subjectId: resolveSubjectId(draft.subjectName),
+    grade: draft.grade && draft.grade >= 1 && draft.grade <= 6 ? draft.grade : (props.defaultGrade ?? 1),
+    type: draft.type ?? 'short_answer',
+    difficulty: draft.difficulty ?? 2,
+    knowledgeId: null,
+    stem: draft.stem,
+    optionsText: '',
+    answerText: draft.answerText ?? '',
+    solution: draft.solution ?? '',
+    source: draft.source ?? ''
   }
 }
 

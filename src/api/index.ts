@@ -49,6 +49,8 @@ import type {
   User,
   WeeklyGoal,
   WrongBookAddInput,
+  WrongBookAiDraft,
+  WrongBookAiStatus,
   WrongBookFilter,
   WrongBookImportInput,
   WrongBookImportPreview,
@@ -217,6 +219,19 @@ export const wrongApi = {
     invoke<WrongBookImportPreview>(IPC.wrongImportPreview, { raw, fileName }),
   importCommit: (input: WrongBookImportInput) =>
     invoke<WrongBookImportResult>(IPC.wrongImportCommit, input),
+  aiStatus: () => invoke<WrongBookAiStatus>(IPC.wrongAiStatus),
+  analyzeImage: (input: {
+    imageBase64: string
+    subjectHint?: string | null
+    gradeSemester?: string | null
+    defaultGrade?: number
+  }) => invoke<WrongBookAiDraft>(IPC.wrongAnalyzeImage, input),
+  analyzeText: (input: {
+    questionText: string
+    subjectHint?: string | null
+    gradeSemester?: string | null
+    defaultGrade?: number
+  }) => invoke<WrongBookAiDraft>(IPC.wrongAnalyzeText, input),
   master: (userId: number, id: number, mastered: boolean) =>
     invoke<{ updated: boolean }>(IPC.wrongMaster, { userId, id, mastered }),
   remove: (userId: number, id: number) => invoke<{ deleted: boolean }>(IPC.wrongRemove, { userId, id }),

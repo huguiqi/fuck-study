@@ -166,6 +166,20 @@ export const wrongImportCommitSchema = z.object({
   defaultGrade: z.number().int().min(1).max(12).optional()
 })
 
+export const wrongAnalyzeImageSchema = z.object({
+  imageBase64: z.string().min(32, '图片数据为空'),
+  subjectHint: z.string().max(100).nullable().optional(),
+  gradeSemester: z.string().max(100).nullable().optional(),
+  defaultGrade: z.number().int().min(1).max(12).optional()
+})
+
+export const wrongAnalyzeTextSchema = z.object({
+  questionText: z.string().trim().min(1, '题干不能为空').max(20000),
+  subjectHint: z.string().max(100).nullable().optional(),
+  gradeSemester: z.string().max(100).nullable().optional(),
+  defaultGrade: z.number().int().min(1).max(12).optional()
+})
+
 export const importPreviewSchema = z.object({
   raw: z.string().min(1, '文件内容为空'),
   fileName: z.string().min(1)
