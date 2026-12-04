@@ -1,12 +1,16 @@
 /**
- * chips → knowledge_id 解析；多 KP join 挂接留给 SP-18。
+ * chips → knowledgeIds（SP-18 question_knowledge）+ 主 knowledge_id。
+ * 不自建 join 表 / migration；挂接走 question.repo sync/merge API。
  */
 import { getDb } from '../connection'
 import {
-  attachQuestionKnowledgeLinks,
   normalizeKnowledgePointNames,
   type KnowledgeArchiveResolved
 } from '../../../shared/knowledge-archive'
+import {
+  mergeQuestionKnowledgeIds,
+  syncQuestionKnowledgeIds
+} from './question.repo'
 
 function flattenKnowledgeNames(
   subjectId: number,
@@ -40,39 +44,51 @@ function matchByName(
 }
 
 /**
- * 归档知识点：显式 knowledgeId 优先作主标签；否则按 chips 顺序匹配。
- * knowledgePoints[] 全量保留；匹配到的 ids 供 SP-18 join。
+ * 归档知识点：显式 knowledgeId / knowledgeIds 优先；chips 按名匹配补齐。
  */
 export function resolveKnowledgeForArchive(input: {
   subjectId: number
   grade: number
   knowledgeId?: number | null
+  knowledgeIds?: number[] | null
   knowledgePoints?: string[] | null
 }): KnowledgeArchiveResolved {
   const knowledgePoints = normalizeKnowledgePointNames(input.knowledgePoints)
   const catalog = flattenKnowledgeNames(input.subjectId, input.grade)
   const knowledgeIds: number[] = []
+  const seen = new Set<number>()
+
+  const push = (id: number | null | undefined): void => {
+    if (id == null || !Number.isInteger(id) || id <= 0 || seen.has(id)) return
+    seen.add(id)
+    knowledgeIds.push(id)
+  }
+
+  for (const id of input.knowledgeIds ?? []) push(id)
+  push(input.knowledgeId ?? null)
 
   for (const chip of knowledgePoints) {
-    const id = matchByName(catalog, chip)
-    if (id != null && !knowledgeIds.includes(id)) knowledgeIds.push(id)
+    push(matchByName(catalog, chip))
   }
 
-  let primaryKnowledgeId: number | null = input.knowledgeId ?? null
-  if (primaryKnowledgeId != null && !knowledgeIds.includes(primaryKnowledgeId)) {
-    knowledgeIds.unshift(primaryKnowledgeId)
-  }
-  if (primaryKnowledgeId == null && knowledgeIds.length > 0) {
-    primaryKnowledgeId = knowledgeIds[0]!
-  }
-
+  const primaryKnowledgeId = knowledgeIds[0] ?? null
   return { primaryKnowledgeId, knowledgePoints, knowledgeIds }
 }
 
-/** 创建后/link 后挂接多 KP（SP-18 注入前为 no-op） */
+/** create 路径：替换写入 SP-18 question_knowledge */
 export function archiveQuestionKnowledge(
   questionId: number,
   resolved: KnowledgeArchiveResolved
 ): void {
-  attachQuestionKnowledgeLinks(questionId, resolved.knowledgeIds, resolved.knowledgePoints)
+  if (resolved.knowledgeIds.length === 0) return
+  syncQuestionKnowledgeIds(questionId, resolved.knowledgeIds)
+}
+
+/** link 路径：合并进已有 question_knowledge */
+export function mergeArchiveQuestionKnowledge(
+  questionId: number,
+  resolved: KnowledgeArchiveResolved
+): void {
+  if (resolved.knowledgeIds.length === 0) return
+  mergeQuestionKnowledgeIds(questionId, resolved.knowledgeIds)
 }

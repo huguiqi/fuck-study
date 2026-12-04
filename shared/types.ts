@@ -1,3 +1,5 @@
+import type { FigureAlign, FigureSource } from './figure-scale'
+
 export type Stage = 'primary' | 'junior' | 'senior'
 
 export type QuestionType =
@@ -49,13 +51,20 @@ export type QuestionAnswer =
   | string[]
   | Record<string, unknown>
 
+export type { FigureAlign, FigureSource } from './figure-scale'
+
 export interface Question {
+
   id: number
   subjectId: number
   stage: Stage
   grade: number
+  /** 主/首个知识点（兼容旧逻辑） */
   knowledgeId: number | null
   knowledgeName?: string | null
+  /** 全部知识点 id（含主 KP；有关联表时优先） */
+  knowledgeIds?: number[]
+  knowledgeNames?: string[]
   type: QuestionType
   difficulty: number
   stem: string
@@ -64,6 +73,17 @@ export interface Question {
   solution: string | null
   score: number
   source: string | null
+  /** 整题原图：data URL 或可渲染内容 */
+  originalImage?: string | null
+  hasFigure?: boolean
+  figureSvg?: string | null
+  figureImage?: string | null
+  figureUploadImage?: string | null
+  figureSource?: FigureSource
+  figureScale?: number
+  figureAlign?: FigureAlign
+  /** 解析区辅助 SVG；不得替代题干配图层 */
+  analysisFigureSvg?: string | null
 }
 
 export interface CharacterSummary {
@@ -142,7 +162,10 @@ export interface QuestionPage {
 export interface NewQuestion {
   subjectId: number
   grade: number
+  /** 主/首个知识点；若同时传 knowledgeIds，以 knowledgeIds[0] 为准 */
   knowledgeId?: number | null
+  /** 全部知识点；写入关联表，首个同步到 knowledge_id */
+  knowledgeIds?: number[]
   type: QuestionType
   difficulty: number
   stem: string
@@ -151,6 +174,15 @@ export interface NewQuestion {
   solution?: string | null
   score?: number
   source?: string | null
+  originalImage?: string | null
+  hasFigure?: boolean
+  figureSvg?: string | null
+  figureImage?: string | null
+  figureUploadImage?: string | null
+  figureSource?: FigureSource
+  figureScale?: number
+  figureAlign?: FigureAlign
+  analysisFigureSvg?: string | null
 }
 
 export type PaperType = 'practice' | 'exam'
@@ -299,7 +331,9 @@ export interface WrongBookAddInput {
   grade: number
   /** 主知识点（knowledge_id = tag） */
   knowledgeId?: number | null
-  /** 校验 chips；归档时解析主 knowledge_id，并钩子挂接多 KP（SP-18 join） */
+  /** 多 KP ids；写入 SP-18 question_knowledge，首个同步 knowledge_id */
+  knowledgeIds?: number[]
+  /** 校验 chips；归档时解析 → knowledgeIds + 主 knowledge_id */
   knowledgePoints?: string[]
   type?: QuestionType
   difficulty?: number
@@ -311,7 +345,7 @@ export interface WrongBookAddInput {
   score?: number
   /** 选择已有题：显式 link，跳过 fingerprint create */
   existingQuestionId?: number | null
-  /** 图像资产；link 时空资产补全，create 时交给 media 钩子 */
+  /** 图像资产；create 走 NewQuestion 图字段，link 时空资产补全 */
   media?: QuestionMediaPayload | null
 }
 

@@ -1,6 +1,7 @@
 import { getDb } from '../connection'
 import { CUSTOM_QUESTION_ID_BASE } from '../../../shared/constants'
 import {
+  fillEmptyQuestionMediaOnLink,
   findDuplicateQuestion,
   getQuestion,
   linkOrInsertQuestion,
@@ -8,8 +9,11 @@ import {
   type QuestionRow
 } from './question.repo'
 import { markWrong } from './session.shared'
-import { archiveQuestionKnowledge, resolveKnowledgeForArchive } from './knowledge-archive.repo'
-import { applyQuestionMediaAssets } from './question-media.repo'
+import {
+  archiveQuestionKnowledge,
+  mergeArchiveQuestionKnowledge,
+  resolveKnowledgeForArchive
+} from './knowledge-archive.repo'
 import type {
   QuestionAnswer,
   WrongBookAddInput,
@@ -122,12 +126,14 @@ function loadWrongBookItem(userId: number, questionId: number): WrongBookItem {
   }
 }
 
+function mediaFromInput(input: WrongBookAddInput) {
+  return input.media ?? null
+}
+
 /**
  * link-or-insert + markWrong。
- * - existingQuestionId：选择已有题
- * - 否则规范化 fingerprint 查重 → link | create
- * - knowledgePoints chips → 主 knowledge_id + SP-18 join 钩子
- * - media：link 时空资产补全（列就绪时）
+ * multi-KP → SP-18 syncQuestionKnowledgeIds / mergeQuestionKnowledgeIds。
+ * media → create 走 NewQuestion 图字段；link 走 fillEmptyQuestionMediaOnLink。
  */
 export function addWrongEntry(input: WrongBookAddInput): WrongBookAddResult {
   const type = input.type ?? 'short_answer'
@@ -142,9 +148,11 @@ export function addWrongEntry(input: WrongBookAddInput): WrongBookAddResult {
     subjectId: input.subjectId,
     grade: input.grade,
     knowledgeId: input.knowledgeId,
+    knowledgeIds: input.knowledgeIds,
     knowledgePoints: input.knowledgePoints
   })
 
+  const media = mediaFromInput(input)
   let linkMode: WrongBookAddResult['linkMode'] = 'created'
   let questionId: number
 
@@ -153,12 +161,14 @@ export function addWrongEntry(input: WrongBookAddInput): WrongBookAddResult {
     if (!existing) throw new Error('所选题目不存在')
     questionId = existing.id
     linkMode = 'explicit'
-    applyQuestionMediaAssets(questionId, input.media ?? null, 'link')
+    fillEmptyQuestionMediaOnLink(questionId, media)
+    mergeArchiveQuestionKnowledge(questionId, knowledge)
   } else {
     const { question, linked } = linkOrInsertQuestion({
       subjectId: input.subjectId,
       grade: input.grade,
       knowledgeId: knowledge.primaryKnowledgeId,
+      knowledgeIds: knowledge.knowledgeIds,
       type,
       difficulty: input.difficulty ?? 2,
       stem: input.stem,
@@ -166,23 +176,29 @@ export function addWrongEntry(input: WrongBookAddInput): WrongBookAddResult {
       answer,
       solution: input.solution ?? null,
       source: input.source?.trim() || '错题本录入',
-      score: input.score ?? 2
+      score: input.score ?? 2,
+      // create 路径由 SP-18 createQuestion 落图；link 时忽略下列字段，改走 fillEmpty
+      originalImage: media?.originalImage ?? undefined,
+      hasFigure: media?.hasFigure ?? undefined,
+      figureSvg: media?.figureSvg ?? undefined,
+      figureImage: media?.figureImage ?? undefined,
+      figureUploadImage: media?.figureUploadImage ?? undefined,
+      figureSource: media?.figureSource ?? undefined,
+      figureScale: media?.figureScale ?? undefined,
+      figureAlign: media?.figureAlign ?? undefined,
+      analysisFigureSvg: media?.analysisFigureSvg ?? undefined
     })
     questionId = question.id
     linkMode = linked ? 'fingerprint' : 'created'
-    applyQuestionMediaAssets(questionId, input.media ?? null, linked ? 'link' : 'create')
-
-    // 指纹 link 时若题上尚无 knowledge_id 且本次有主标签，可补主标签（不覆盖已有）
-    if (linked && knowledge.primaryKnowledgeId != null && question.knowledgeId == null) {
-      getDb()
-        .prepare(
-          `UPDATE bank.question SET knowledge_id = ?, updated_at = datetime('now','localtime') WHERE id = ? AND knowledge_id IS NULL`
-        )
-        .run(knowledge.primaryKnowledgeId, questionId)
+    if (linked) {
+      fillEmptyQuestionMediaOnLink(questionId, media)
+      mergeArchiveQuestionKnowledge(questionId, knowledge)
+    } else {
+      // createQuestion 已 sync knowledgeIds；再 archive 幂等
+      archiveQuestionKnowledge(questionId, knowledge)
     }
   }
 
-  archiveQuestionKnowledge(questionId, knowledge)
   markWrong(input.userId, questionId)
 
   const item = loadWrongBookItem(input.userId, questionId)

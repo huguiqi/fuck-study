@@ -13,6 +13,8 @@ export const IPC = {
   questionUpdate: 'question:update',
   questionDelete: 'question:delete',
   questionTypeStats: 'question:type-stats',
+  /** 按题读取 userData 媒体为 data URL / SVG */
+  questionMedia: 'question:media',
 
   practiceCreate: 'practice:create',
   practiceGet: 'practice:get',

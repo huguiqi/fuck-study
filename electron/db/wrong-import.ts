@@ -1,8 +1,14 @@
 import { getDb } from './connection'
-import { linkOrInsertQuestion } from './repositories/question.repo'
+import {
+  fillEmptyQuestionMediaOnLink,
+  linkOrInsertQuestion
+} from './repositories/question.repo'
 import { markWrong } from './repositories/session.shared'
-import { resolveKnowledgeForArchive, archiveQuestionKnowledge } from './repositories/knowledge-archive.repo'
-import { applyQuestionMediaAssets } from './repositories/question-media.repo'
+import {
+  archiveQuestionKnowledge,
+  mergeArchiveQuestionKnowledge,
+  resolveKnowledgeForArchive
+} from './repositories/knowledge-archive.repo'
 import type { WrongImportDraft, WrongImportParseResult } from '../../shared/wrong-question-format'
 import {
   isBinaryWrongImportFormat,
@@ -280,20 +286,6 @@ export async function commitWrongImport(input: {
         knowledgePoints: draft.knowledgePoints
       })
 
-      const { question, linked: wasLinked } = linkOrInsertQuestion({
-        subjectId,
-        grade,
-        knowledgeId: knowledge.primaryKnowledgeId,
-        type,
-        difficulty,
-        stem: draft.stem,
-        options,
-        answer,
-        solution: draft.solution ?? null,
-        score: 2,
-        source: draft.source?.trim() || `错题导入:${input.fileName}`
-      })
-
       const media = {
         originalImage: draft.images?.[0]?.dataUrl ?? null,
         figureSvg: draft.figureSvg ?? null,
@@ -301,12 +293,36 @@ export async function commitWrongImport(input: {
         figureSource: draft.figureSource ?? null,
         hasFigure: Boolean(draft.figureSvg || draft.figureImage)
       }
-      applyQuestionMediaAssets(question.id, media, wasLinked ? 'link' : 'create')
-      archiveQuestionKnowledge(question.id, knowledge)
-      markWrong(input.userId, question.id)
 
-      if (wasLinked) linked += 1
-      else inserted += 1
+      const { question, linked: wasLinked } = linkOrInsertQuestion({
+        subjectId,
+        grade,
+        knowledgeId: knowledge.primaryKnowledgeId,
+        knowledgeIds: knowledge.knowledgeIds,
+        type,
+        difficulty,
+        stem: draft.stem,
+        options,
+        answer,
+        solution: draft.solution ?? null,
+        score: 2,
+        source: draft.source?.trim() || `错题导入:${input.fileName}`,
+        originalImage: media.originalImage ?? undefined,
+        figureSvg: media.figureSvg ?? undefined,
+        figureImage: media.figureImage ?? undefined,
+        figureSource: media.figureSource ?? undefined,
+        hasFigure: media.hasFigure
+      })
+
+      if (wasLinked) {
+        fillEmptyQuestionMediaOnLink(question.id, media)
+        mergeArchiveQuestionKnowledge(question.id, knowledge)
+        linked += 1
+      } else {
+        archiveQuestionKnowledge(question.id, knowledge)
+        inserted += 1
+      }
+      markWrong(input.userId, question.id)
     } catch (error) {
       const message = error instanceof Error ? error.message : '未知错误'
       errors.push(`第 ${index + 1} 题：${message}`)

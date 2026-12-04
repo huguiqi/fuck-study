@@ -58,6 +58,23 @@
           @update:model-value="patch({ knowledgeId: $event as number | null })"
         />
       </label>
+      <div class="field field-full">
+        <span>{{ t.wrongbook.knowledgeChips }}</span>
+        <div class="chips">
+          <span v-for="(chip, index) in form.knowledgePoints" :key="`${chip}-${index}`" class="chip">
+            {{ chip }}
+            <button type="button" class="chip-x" @click="emit('removeChip', index)">×</button>
+          </span>
+          <input
+            v-model="chipDraft"
+            class="chip-input"
+            :placeholder="t.wrongbook.knowledgeChipAdd"
+            @keydown.enter.prevent="submitChip"
+          >
+          <Button :label="t.wrongbook.knowledgeChipAdd" size="small" text @click="submitChip" />
+        </div>
+        <small class="hint">{{ t.wrongbook.knowledgeChipsHint }}</small>
+      </div>
       <label class="field field-full">
         <span>{{ t.wrongbook.formStem }} *</span>
         <Textarea
@@ -67,6 +84,30 @@
           @update:model-value="patch({ stem: String($event ?? '') })"
         />
       </label>
+      <div v-if="duplicate" class="field field-full duplicate">
+        <strong>{{ t.wrongbook.duplicateFound }}</strong>
+        <p class="dup-stem">
+          {{ duplicate.stem.slice(0, 120) }}{{ duplicate.stem.length > 120 ? '…' : '' }}
+        </p>
+        <div class="dup-actions">
+          <Button
+            :label="t.wrongbook.selectExisting"
+            size="small"
+            outlined
+            @click="patch({ existingQuestionId: duplicate.questionId })"
+          />
+          <Button
+            v-if="form.existingQuestionId"
+            :label="t.wrongbook.selectExistingClear"
+            size="small"
+            text
+            @click="patch({ existingQuestionId: null })"
+          />
+        </div>
+        <small v-if="form.existingQuestionId" class="hint">
+          {{ t.wrongbook.selectExistingHint }} · #{{ form.existingQuestionId }}
+        </small>
+      </div>
       <label v-if="showOptions" class="field field-full">
         <span>{{ t.wrongbook.formOptions }}</span>
         <Textarea
@@ -106,18 +147,22 @@
 </template>
 
 <script setup lang="ts">
+import { ref } from 'vue'
+import Button from 'primevue/button'
 import InputText from 'primevue/inputtext'
 import Select from 'primevue/select'
 import Textarea from 'primevue/textarea'
 import { t } from '@/i18n'
-import type { QuestionType, Subject } from '@shared/types'
+import type { QuestionType, Subject, WrongBookDuplicateHit } from '@shared/types'
 
-type AddFormFields = {
+export type AddFormFields = {
   subjectId: number | null
   grade: number
   type: QuestionType
   difficulty: number
   knowledgeId: number | null
+  knowledgePoints: string[]
+  existingQuestionId: number | null
   stem: string
   optionsText: string
   answerText: string
@@ -134,15 +179,27 @@ defineProps<{
   knowledgeOptions: { id: number; label: string }[]
   showOptions: boolean
   hint: string
+  duplicate?: WrongBookDuplicateHit | null
 }>()
 
 const emit = defineEmits<{
   subjectGradeChange: []
   patch: [partial: Partial<AddFormFields>]
+  addChip: [chip: string]
+  removeChip: [index: number]
 }>()
+
+const chipDraft = ref('')
 
 function patch(partial: Partial<AddFormFields>): void {
   emit('patch', partial)
+}
+
+function submitChip(): void {
+  const value = chipDraft.value.trim()
+  if (!value) return
+  emit('addChip', value)
+  chipDraft.value = ''
 }
 </script>
 
@@ -182,5 +239,57 @@ function patch(partial: Partial<AddFormFields>): void {
   font-size: 11.5px;
   line-height: 1.6;
   color: var(--ink-faint);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border: 1px solid var(--border, #d0d5dd);
+  border-radius: 4px;
+  font-size: 12px;
+}
+
+.chip-x {
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  font-size: 14px;
+  line-height: 1;
+  color: var(--ink-faint);
+}
+
+.chip-input {
+  min-width: 96px;
+  max-width: 160px;
+  padding: 4px 8px;
+  border: 1px dashed var(--border, #d0d5dd);
+  border-radius: 4px;
+}
+
+.duplicate {
+  padding: 10px 12px;
+  border: 1px solid var(--border, #d0d5dd);
+  border-radius: 6px;
+}
+
+.dup-stem {
+  margin: 6px 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.dup-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 </style>
