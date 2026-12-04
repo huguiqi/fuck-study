@@ -10,6 +10,8 @@ asarUnpack:
   - "**/node_modules/better-sqlite3/**"
   - "**/node_modules/sherpa-onnx-node/**"
   - "**/node_modules/sherpa-onnx-win-x64/**"
+  - "**/node_modules/sherpa-onnx-darwin-arm64/**"
+  - "**/node_modules/sherpa-onnx-darwin-x64/**"
 extraResources:
   - from: build/bank.db
     to: bank.db
@@ -19,6 +21,17 @@ extraResources:
     to: asr
   - from: build/audio
     to: audio
+mac:
+  category: public.app-category.education
+  icon: build/icon.png
+  target:
+    - target: dmg
+      arch:
+        - arm64
+    - target: zip
+      arch:
+        - arm64
+  identity: null
 win:
   icon: build/icon.ico
   target:
