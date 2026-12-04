@@ -25,7 +25,12 @@
     />
     <template #footer>
       <Button :label="t.common.actions.cancel" text @click="visible = false" />
-      <Button :label="t.common.actions.save" :loading="saving" @click="save" />
+      <Button
+        v-if="!requireReviewGate"
+        :label="t.common.actions.save"
+        :loading="saving"
+        @click="save"
+      />
     </template>
   </Dialog>
 
@@ -45,7 +50,7 @@
       @add-chip="onAddChip"
       @remove-chip="onRemoveChip"
     />
-    <div v-if="showFooter" class="panel-footer">
+    <div v-if="showFooter && !requireReviewGate" class="panel-footer">
       <Button :label="t.common.actions.save" :loading="saving" @click="save" />
     </div>
   </div>
@@ -99,14 +104,32 @@ const props = withDefaults(
     draft?: WrongBookAiDraft | null
     embedded?: boolean
     showFooter?: boolean
+    /** 为 true 时禁止 wrongApi.add 直存，须走 AI 校对闸门 */
+    requireReviewGate?: boolean
     defaultSource?: string | null
   }>(),
   {
     embedded: false,
     showFooter: true,
+    requireReviewGate: false,
     defaultSource: null
   }
 )
+
+/** 手动录入 → AI 闸门所需快照（不含直存） */
+interface ManualGateInput {
+  subjectId: number
+  subjectName: string
+  grade: number
+  type: QuestionType
+  difficulty: number
+  knowledgeId: number | null
+  knowledgePoints: string[]
+  stem: string
+  answerText: string
+  solution: string
+  source: string
+}
 
 const visible = defineModel<boolean>('visible', { default: false })
 const emit = defineEmits<{
@@ -326,7 +349,46 @@ function textToAnswer(): QuestionAnswer | null | undefined {
   return { reference: text, keywords: [] }
 }
 
+/**
+ * 校验并返回闸门输入；失败时 toast 并返回 null。
+ * 不调用 wrongApi.add。
+ */
+function getGateInput(): ManualGateInput | null {
+  const stem = form.stem.trim()
+  if (!stem) {
+    fail(t.wrongbook.formStemRequired)
+    return null
+  }
+  if (!form.subjectId) {
+    fail(t.wrongbook.formSubjectRequired)
+    return null
+  }
+  const subject = props.subjects.find((item) => item.id === form.subjectId)
+  if (!subject) {
+    fail(t.wrongbook.formSubjectRequired)
+    return null
+  }
+  return {
+    subjectId: form.subjectId,
+    subjectName: subject.name,
+    grade: form.grade,
+    type: form.type,
+    difficulty: form.difficulty,
+    knowledgeId: form.knowledgeId,
+    knowledgePoints: [...form.knowledgePoints],
+    stem,
+    answerText: form.answerText.trim(),
+    solution: form.solution.trim(),
+    source: form.source.trim()
+  }
+}
+
 async function save(): Promise<void> {
+  if (props.requireReviewGate) {
+    fail(t.wrongbook.manualGateBlocked)
+    return
+  }
+
   const stem = form.stem.trim()
   if (!stem) {
     fail(t.wrongbook.formStemRequired)
@@ -382,7 +444,7 @@ async function save(): Promise<void> {
   }
 }
 
-defineExpose({ save, saving, resetForm })
+defineExpose({ save, saving, resetForm, getGateInput })
 </script>
 
 <style scoped>

@@ -119,19 +119,30 @@
       />
     </div>
 
-    <!-- Manual -->
+    <!-- Manual：填表 → AI 解答 → AiReviewShell 确认，禁止直存 -->
     <div v-show="mode === 'manual'" class="pane">
+      <AiStatusBlock
+        :status="status"
+        :status-loading="statusLoading"
+        :mm-status="mmStatus"
+        :mm-polling="mmPolling"
+        :mm-checking="mmChecking"
+        @login="startMiniMaxLogin"
+        @checkin="manualCheckin"
+        @logout="doLogout"
+      />
+      <p class="muted small">{{ t.wrongbook.manualGateHint }}</p>
       <WrongBookAddDialog
         v-if="visible"
         ref="manualRef"
         embedded
+        require-review-gate
         :show-footer="false"
         :subjects="subjects"
         :user-id="userId"
         :default-subject-id="defaultSubjectId || null"
         :default-grade="defaultGrade ?? null"
         :default-source="source"
-        @saved="onManualSaved"
       />
     </div>
 
@@ -245,17 +256,14 @@
 
     <template #footer>
       <Button :label="t.common.actions.cancel" text @click="visible = false" />
-      <template v-if="mode === 'image' || mode === 'text'">
+      <template v-if="mode === 'image' || mode === 'text' || mode === 'manual'">
         <Button
           :label="analyzing ? t.wrongbook.aiAnalyzing : t.wrongbook.aiAnalyze"
           size="small"
           :loading="analyzing"
           :disabled="!canAnalyze"
-          @click="runAnalyze"
+          @click="mode === 'manual' ? runManualAnalyze() : runAnalyze()"
         />
-      </template>
-      <template v-else-if="mode === 'manual'">
-        <Button :label="t.common.actions.save" size="small" :loading="manualSaving" @click="saveManual" />
       </template>
       <template v-else>
         <Button
@@ -373,12 +381,25 @@ const canAnalyze = computed(() => {
   if (!status.value?.configured) return false
   if (mode.value === 'text') return questionText.value.trim().length > 0
   if (mode.value === 'image') return imageBase64.value.length > 0
+  if (mode.value === 'manual') return true
   return false
 })
 
 /* —— Manual —— */
-const manualRef = ref<{ save: () => Promise<void> } | null>(null)
-const manualSaving = ref(false)
+type ManualGateInput = {
+  subjectId: number
+  subjectName: string
+  grade: number
+  type: WrongBookAiDraft['type']
+  difficulty: number
+  knowledgeId: number | null
+  knowledgePoints: string[]
+  stem: string
+  answerText: string
+  solution: string
+  source: string
+}
+const manualRef = ref<{ getGateInput: () => ManualGateInput | null } | null>(null)
 
 /* —— File —— */
 const fileInput = ref<HTMLInputElement | null>(null)
@@ -423,7 +444,7 @@ watch(visible, (open) => {
 })
 
 watch(mode, (next) => {
-  if (next === 'image' || next === 'text') void loadStatus()
+  if (next === 'image' || next === 'text' || next === 'manual') void loadStatus()
 })
 
 function resetShell(): void {
@@ -707,20 +728,51 @@ function onGateItemSaved(): void {
   onAiSaved()
 }
 
-/* —— Manual —— */
-async function saveManual(): Promise<void> {
-  if (!manualRef.value) return
-  manualSaving.value = true
-  try {
-    await manualRef.value.save()
-  } finally {
-    manualSaving.value = false
+/**
+ * 手动录入强制 AI 闸门：analyzeText/reanswer → AiReviewShell 确认，禁止直存。
+ */
+async function runManualAnalyze(): Promise<void> {
+  if (!status.value?.configured) {
+    toast.add({
+      severity: 'warn',
+      summary: t.wrongbook.modeManual,
+      detail: t.wrongbook.aiNotConfigured,
+      life: 3200
+    })
+    return
   }
-}
+  const snap = manualRef.value?.getGateInput()
+  if (!snap) return
 
-function onManualSaved(): void {
-  visible.value = false
-  emit('saved')
+  analyzing.value = true
+  try {
+    const analyzed = await wrongApi.analyzeText({
+      questionText: snap.stem,
+      subjectHint: snap.subjectName,
+      defaultGrade: snap.grade,
+      userId: props.userId
+    })
+    draft.value = {
+      ...analyzed,
+      stem: analyzed.stem || snap.stem,
+      type: analyzed.type ?? snap.type,
+      difficulty: analyzed.difficulty ?? snap.difficulty,
+      grade: analyzed.grade ?? snap.grade,
+      subjectName: analyzed.subjectName || snap.subjectName,
+      source: snap.source || analyzed.source || source.value.trim() || undefined,
+      knowledgePoints: analyzed.knowledgePoints?.length
+        ? analyzed.knowledgePoints
+        : snap.knowledgePoints,
+      answerText: analyzed.answerText || snap.answerText || undefined,
+      solution: analyzed.solution || snap.solution || undefined
+    }
+    subjectId.value = snap.subjectId
+    reviewVisible.value = true
+  } catch (error) {
+    toast.add({ severity: 'error', summary: t.common.status.error, detail: messageOf(error), life: 4000 })
+  } finally {
+    analyzing.value = false
+  }
 }
 
 /* —— File —— */
