@@ -199,6 +199,7 @@ export async function createFromGateDraft(
   const subjectId = resolveSubjectId(subjects, draft, fallbackSubjectId)
   if (!subjectId) throw new Error('请选择学科')
 
+  // Resolve tags → knowledgeIds[]; SP-18 createQuestion persists all via question_knowledge.
   const knowledgeIds = await resolveDraftKnowledgeIds(draft, subjectId)
   const input = draftToNewQuestion(
     { ...draft, knowledgeIds },

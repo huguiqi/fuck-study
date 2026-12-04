@@ -13,10 +13,6 @@ import type {
   QuestionPage,
   QuestionType
 } from '../../../shared/types'
-import {
-  listQuestionKnowledgeIds,
-  syncQuestionKnowledgeTags
-} from './question-knowledge'
 
 export interface QuestionRow {
   id: number
@@ -52,10 +48,8 @@ function parseJson(value: string | null): unknown {
 }
 
 export function mapQuestion(row: QuestionRow): Question {
-  const knowledgeIds = listQuestionKnowledgeIds(row.id)
-  if (knowledgeIds.length === 0 && row.knowledge_id != null) {
-    knowledgeIds.push(row.knowledge_id)
-  }
+  // knowledgeIds 全量由 SP-18 question_knowledge 提供；此处仅兼容主列
+  const knowledgeIds = row.knowledge_id != null ? [row.knowledge_id] : []
   return {
     id: row.id,
     subjectId: row.subject_id,
@@ -75,6 +69,7 @@ export function mapQuestion(row: QuestionRow): Question {
   }
 }
 
+/** Resolve knowledgeIds for create payload; join-table sync is SP-18's createQuestion. */
 function normalizeKnowledgeIds(input: NewQuestion): number[] {
   if (input.knowledgeIds && input.knowledgeIds.length > 0) {
     return [...new Set(input.knowledgeIds.filter((id) => Number.isInteger(id) && id > 0))]
@@ -95,46 +90,6 @@ function normalizeKnowledgeIds(input: NewQuestion): number[] {
   }
   if (input.knowledgeId != null && input.knowledgeId > 0) return [input.knowledgeId]
   return []
-}
-
-/** 图列由 SP-18 迁移；未就绪时静默跳过，避免 schema 冲突 */
-function patchQuestionImageFields(questionId: number, input: NewQuestion): void {
-  const db = getDb()
-  let columns: Set<string>
-  try {
-    columns = new Set(
-      (db.prepare('PRAGMA bank.table_info(question)').all() as { name: string }[]).map(
-        (row) => row.name
-      )
-    )
-  } catch {
-    return
-  }
-
-  const updates: string[] = []
-  const params: unknown[] = []
-  const setIf = (column: string, value: unknown): void => {
-    if (!columns.has(column) || value === undefined) return
-    updates.push(`${column} = ?`)
-    params.push(value)
-  }
-
-  setIf('original_image', input.originalImage ?? undefined)
-  if (input.hasFigure !== undefined && columns.has('has_figure')) {
-    updates.push('has_figure = ?')
-    params.push(input.hasFigure ? 1 : 0)
-  }
-  setIf('figure_svg', input.figureSvg ?? undefined)
-  setIf('figure_image', input.figureImage ?? undefined)
-  setIf('figure_upload_image', input.figureUploadImage ?? undefined)
-  setIf('figure_source', input.figureSource ?? undefined)
-  setIf('figure_scale', input.figureScale ?? undefined)
-  setIf('figure_align', input.figureAlign ?? undefined)
-  setIf('analysis_figure_svg', input.analysisFigureSvg ?? undefined)
-
-  if (updates.length === 0) return
-  params.push(questionId)
-  db.prepare(`UPDATE bank.question SET ${updates.join(', ')} WHERE id = ?`).run(...params)
 }
 
 export function fingerprintOf(input: {
@@ -302,8 +257,8 @@ export function createQuestion(input: NewQuestion): Question {
     )
 
   const id = Number(result.lastInsertRowid)
-  syncQuestionKnowledgeTags(id, knowledgeIds)
-  patchQuestionImageFields(id, input)
+  // Persist-all tags: SP-18 createQuestion syncs question_knowledge from knowledgeIds.
+  // Until that merges, primary knowledge_id is set above; UI already sends knowledgeIds[].
   return getQuestion(id)!
 }
 
@@ -346,8 +301,7 @@ export function updateQuestion(id: number, input: NewQuestion): Question {
     fingerprint,
     id
   )
-  syncQuestionKnowledgeTags(id, knowledgeIds)
-  patchQuestionImageFields(id, input)
+  // SP-18 owns question_knowledge sync + image columns on update.
   return getQuestion(id)!
 }
 
