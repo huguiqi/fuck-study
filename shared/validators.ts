@@ -167,6 +167,10 @@ export const wrongAddSchema = z.object({
   subjectId: z.number().int().positive(),
   grade: z.number().int().min(1).max(12),
   knowledgeId: z.number().int().positive().nullable().optional(),
+  /** SP-18：全部知识点 id（question_knowledge）；首个同步 knowledge_id */
+  knowledgeIds: z.array(z.number().int().positive()).max(20).optional(),
+  /** AI 名称列表（≡ WN tags）；入库须带到 save，再 match/create → knowledgeIds */
+  knowledgePoints: z.array(z.string().trim().min(1).max(100)).max(20).optional(),
   type: questionTypeSchema.optional(),
   difficulty: z.number().int().min(1).max(3).optional(),
   stem: z.string().trim().min(1, '题干不能为空').max(20000),
@@ -174,7 +178,17 @@ export const wrongAddSchema = z.object({
   answer: z.unknown().optional(),
   solution: z.string().max(50000).nullable().optional(),
   source: z.string().max(200).nullable().optional(),
-  score: z.number().min(0).max(100).optional()
+  score: z.number().min(0).max(100).optional(),
+  // 图字段名对齐 SP-18；物理列由 media-schema 落库（此处不碰 schema.ts）
+  originalImage: z.string().max(20_000_000).nullable().optional(),
+  hasFigure: z.boolean().optional(),
+  figureSvg: z.string().max(2_000_000).nullable().optional(),
+  figureImage: z.string().max(20_000_000).nullable().optional(),
+  figureUploadImage: z.string().max(20_000_000).nullable().optional(),
+  figureSource: z.enum(['svg', 'image', 'upload']).optional(),
+  figureScale: z.number().min(10).max(200).optional(),
+  figureAlign: z.enum(['left', 'center', 'right']).optional(),
+  analysisFigureSvg: z.string().max(2_000_000).nullable().optional()
 })
 
 export const wrongImportFormatHintSchema = z.enum(['json', 'csv', 'md', 'xlsx', 'docx'])
@@ -227,6 +241,31 @@ export const wrongAnalyzeTextSchema = z.object({
   gradeSemester: z.string().max(100).nullable().optional(),
   defaultGrade: z.number().int().min(1).max(12).optional(),
   userId: z.number().int().positive().optional()
+})
+
+const figureSourceSchema = z.enum(['svg', 'image', 'upload'])
+const figureAlignSchema = z.enum(['left', 'center', 'right'])
+
+/** 重新解答：题干校正后重生答析；可带回已有图字段与完整 knowledgePoints */
+export const wrongReanswerSchema = z.object({
+  questionText: z.string().trim().min(1, '题干不能为空').max(20000),
+  subjectHint: z.string().max(100).nullable().optional(),
+  gradeSemester: z.string().max(100).nullable().optional(),
+  defaultGrade: z.number().int().min(1).max(12).optional(),
+  userId: z.number().int().positive().optional(),
+  /** 是否尝试生成解析配图（默认 true） */
+  generateAnalysisFigure: z.boolean().optional(),
+  originalImage: z.string().max(20_000_000).nullable().optional(),
+  hasFigure: z.boolean().optional(),
+  figureSvg: z.string().max(2_000_000).nullable().optional(),
+  figureImage: z.string().max(20_000_000).nullable().optional(),
+  figureUploadImage: z.string().max(20_000_000).nullable().optional(),
+  figureSource: figureSourceSchema.optional(),
+  figureScale: z.number().min(10).max(200).optional(),
+  figureAlign: figureAlignSchema.optional(),
+  analysisFigureSvg: z.string().max(2_000_000).nullable().optional(),
+  /** 完整知识点列表透传（入库前可编辑 chips） */
+  knowledgePoints: z.array(z.string().trim().min(1).max(100)).max(20).optional()
 })
 
 export const wrongAiStatusSchema = z.object({

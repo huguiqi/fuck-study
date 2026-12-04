@@ -1,17 +1,26 @@
 /**
- * 对齐 wrong-notebook analyze / reanswer 的输出协议与核心 OCR 规则（精简可运行版）。
+ * 对齐 wrong-notebook analyze / reanswer / figure 的输出协议与核心规则（Electron 可运行版）。
  */
 
 import {
   DIFFICULTY_STARS_RULES,
   DRAFT_FILTER_RULES,
+  FIGURE_ACCURACY_RULES,
   FIGURE_BOX_RULES,
+  FIGURE_SVG_RULES,
   QUESTION_TYPE_RULES
 } from './prompt-rules'
 
 export interface PromptRequest {
   system: string
   user: string
+}
+
+/** 发给模型的配图图片尺寸：已知时 SVG 坐标与图片像素一一对应 */
+export interface FigureCanvas {
+  width: number
+  height: number
+  cropped: boolean
 }
 
 const PROMPT_DATA_RULES = `【输入材料边界】
@@ -60,11 +69,21 @@ function outputContract(kind: keyof typeof QUESTION_OUTPUT_TAGS): string {
   }`
 }
 
-function createPromptRequest(system: string, data: Record<string, unknown>, task: string): PromptRequest {
+function createPromptRequest(
+  system: string,
+  data: Record<string, unknown>,
+  task: string
+): PromptRequest {
   return {
     system: `${PROMPT_DATA_RULES}\n\n${system}`,
     user: JSON.stringify({ task, data })
   }
+}
+
+function canvasInstruction(canvas?: FigureCanvas | null): string {
+  if (!canvas) return '按原图比例与相对位置绘制。'
+  const scope = canvas.cropped ? '（已从题目图片中裁剪出配图区域）' : ''
+  return `图片宽 ${canvas.width} 像素、高 ${canvas.height} 像素${scope}。SVG 必须使用 viewBox="0 0 ${canvas.width} ${canvas.height}"，按图中元素的像素位置取坐标（与图片像素一一对应），字号与原图文字大小一致；本条优先于下文的 viewBox 宽度与字号建议。`
 }
 
 const ANALYZE_BODY = `【角色与核心任务】
@@ -78,7 +97,7 @@ const ANALYZE_BODY = `【角色与核心任务】
 </subject>
 
 <knowledge_points>
-知识点，逗号分隔。
+知识点，逗号分隔。可输出多个；入库时会匹配/创建知识点叶子并取主 knowledge_id，草稿须保留完整列表。
 </knowledge_points>
 
 <requires_image>
@@ -86,7 +105,7 @@ const ANALYZE_BODY = `【角色与核心任务】
 </requires_image>
 
 <has_figure>
-题目是否带配图（不含草稿）填 true/false。
+题目是否带配图（几何图形、函数图像、示意图等；不含学生草稿与纯文字表格）填 true/false。
 </has_figure>
 
 <figure_box>
@@ -158,7 +177,7 @@ const REANSWER_BODY = `【角色与核心任务】
 </analysis>
 
 <knowledge_points>
-知识点，逗号分隔。
+知识点，逗号分隔。可输出多个；草稿与 IPC 须携带完整列表直至入库。
 </knowledge_points>
 
 <wrong_answer_text>
@@ -192,8 +211,72 @@ ${QUESTION_TYPE_RULES}
 
 ${outputContract('reanswer')}`
 
-export function generateAnalyzeRequest(subject?: string | null, gradeSemester?: string | null): PromptRequest {
-  return createPromptRequest(ANALYZE_BODY, { subject: subject || null, gradeSemester: gradeSemester || null }, '请分析图片中的题目')
+const FIGURE_BODY = `【角色与核心任务】
+你是一位擅长绘制试题插图的老师。请观察用户提供的题目图片，判断题目是否带有配图；如果有，用 SVG 精确地重新绘制该配图。
+
+【题目文字（供参考，用于核对图中标注）】
+见用户消息 data.questionText。
+
+【画布】
+见用户消息 data.canvasInstruction。
+
+【输出格式】
+按顺序只输出以下三个标签，不要输出其他内容：
+
+<has_figure>
+题目本身是否带有配图（几何图形、函数图像、示意图、统计图、实验装置图、电路图等；不含学生的作答痕迹和纯文字表格）。有配图填 true，否则填 false。
+</has_figure>
+
+<figure_outline>
+如果 has_figure 为 true，先对照图片逐项列出配图中的全部元素，再据此绘制 SVG。
+如果 has_figure 为 false，请留空。
+</figure_outline>
+
+<figure_svg>
+如果 has_figure 为 true，严格按 figure_outline 用 SVG 重新绘制配图：
+${FIGURE_SVG_RULES}
+${FIGURE_ACCURACY_RULES}
+如果 has_figure 为 false，请留空。
+</figure_svg>`
+
+const ANALYSIS_FIGURE_BODY = `【角色与核心任务】
+你是一位擅长绘制解题插图的老师。请根据题目文字与解析，判断解析是否需要用配图说明；如果需要，用 SVG 绘制解析配图（辅助线、延长线、几何构造、坐标系、函数图像、实验或电路示意图等）。
+
+【题目文字】
+见用户消息 data.questionText。
+
+【答案解析】
+见用户消息 data.analysis。
+
+【已有题目配图（可选）】
+见用户消息 data.figureSvg。如果提供了题目配图 SVG，请沿用其中已有的结构、坐标与标注，只补充解析中出现的辅助线、标注或图形元素；没有题目配图时，按解析描述独立绘制。
+
+【画布】
+按内容比例绘制，viewBox 宽高自定，保证图形紧凑、标注清晰，不要留大片空白。
+
+【输出格式】
+只输出以下两个标签，不要输出其他内容：
+
+<analysis_has_figure>
+解析是否需要用图说明。需要填 true，纯文字推导填 false。
+</analysis_has_figure>
+
+<analysis_figure_svg>
+需要时输出完整 SVG：
+${FIGURE_SVG_RULES}
+${FIGURE_ACCURACY_RULES}
+不需要时留空。
+</analysis_figure_svg>`
+
+export function generateAnalyzeRequest(
+  subject?: string | null,
+  gradeSemester?: string | null
+): PromptRequest {
+  return createPromptRequest(
+    ANALYZE_BODY,
+    { subject: subject || null, gradeSemester: gradeSemester || null },
+    '请分析图片中的题目'
+  )
 }
 
 export function generateReanswerRequest(
@@ -205,5 +288,35 @@ export function generateReanswerRequest(
     REANSWER_BODY,
     { questionText, subject: subject || null, gradeSemester: gradeSemester || null },
     '请为题目提供答案与解析'
+  )
+}
+
+export function generateFigureRequest(
+  questionText?: string | null,
+  canvas?: FigureCanvas | null
+): PromptRequest {
+  return createPromptRequest(
+    FIGURE_BODY,
+    {
+      questionText: questionText?.trim() || '（无题目文字）',
+      canvasInstruction: canvasInstruction(canvas)
+    },
+    '请重新绘制图中题目的配图'
+  )
+}
+
+export function generateAnalysisFigureRequest(
+  questionText: string,
+  analysis: string,
+  figureSvg?: string | null
+): PromptRequest {
+  return createPromptRequest(
+    ANALYSIS_FIGURE_BODY,
+    {
+      questionText: questionText.trim() || '（无题目文字）',
+      analysis: analysis.trim() || '（无解析文字）',
+      figureSvg: figureSvg?.trim() || '（无题目配图）'
+    },
+    '请为解析生成配图（如需要）'
   )
 }

@@ -7,6 +7,7 @@ export interface ParsedAiQuestion {
   answerText: string
   analysis: string
   subject: string
+  /** 完整知识点列表（≡ WN tags）；入库时 match/create 叶子 → 主 knowledge_id */
   knowledgePoints: string[]
   wrongAnswerText: string
   mistakeAnalysis: string
@@ -14,10 +15,16 @@ export interface ParsedAiQuestion {
   difficultyStars?: number
   questionType?: string
   gradeSemester?: string
+  requiresImage?: boolean
+  hasFigure?: boolean
+  /** 原始 figure_box 文本，供后处理裁剪 */
+  figureBoxRaw?: string | null
 }
 
 function stripThinkingTags(text: string): string {
-  return text.replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/<thinking>[\s\S]*?<\/thinking>/gi, '')
+  return text
+    .replace(/<think>[\s\S]*?<\/think>/gi, '')
+    .replace(/<thinking>[\s\S]*?<\/thinking>/gi, '')
 }
 
 export function extractTag(text: string, tagName: string): string | null {
@@ -55,6 +62,14 @@ function parseDifficultyStars(raw: string | null): number | undefined {
   return num
 }
 
+function parseBoolTag(raw: string | null | undefined): boolean | undefined {
+  if (raw == null) return undefined
+  const v = raw.trim().toLowerCase()
+  if (v === 'true') return true
+  if (v === 'false') return false
+  return undefined
+}
+
 const VALID_SUBJECTS = [
   '数学',
   '科学',
@@ -70,7 +85,10 @@ const VALID_SUBJECTS = [
 ] as const
 
 /** 图片识别 / 文字重解共用：要求 answer_text + analysis；analyze 另需 question_text */
-export function parseQuestionResponse(text: string, mode: 'analyze' | 'reanswer'): ParsedAiQuestion {
+export function parseQuestionResponse(
+  text: string,
+  mode: 'analyze' | 'reanswer'
+): ParsedAiQuestion {
   const rawQuestionText = extractTag(text, 'question_text')
   const questionText = rawQuestionText ? stripDottedQuestionNumber(rawQuestionText) : null
   const answerText = extractTag(text, 'answer_text')
@@ -107,6 +125,9 @@ export function parseQuestionResponse(text: string, mode: 'analyze' | 'reanswer'
     mistakeStatus,
     difficultyStars: parseDifficultyStars(extractTag(text, 'difficulty_stars')),
     questionType: extractTag(text, 'question_type') || undefined,
-    gradeSemester: extractTag(text, 'grade_semester') || undefined
+    gradeSemester: extractTag(text, 'grade_semester') || undefined,
+    requiresImage: parseBoolTag(extractTag(text, 'requires_image')),
+    hasFigure: parseBoolTag(extractTag(text, 'has_figure')),
+    figureBoxRaw: mode === 'analyze' ? extractTag(text, 'figure_box') : null
   }
 }

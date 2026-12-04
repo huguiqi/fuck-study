@@ -52,7 +52,12 @@ import {
   wrongSummary
 } from './db/repositories/wrong.repo'
 import { commitWrongImport, previewWrongImport } from './db/wrong-import'
-import { aiStatus, analyzeWrongImage, analyzeWrongText } from './ai/wrong-analyze'
+import {
+  aiStatus,
+  analyzeWrongImage,
+  analyzeWrongText,
+  reanswerWrongQuestion
+} from './ai/wrong-analyze'
 import {
   getUserAiProvider,
   listAiProviders,
@@ -143,6 +148,7 @@ import {
   wrongFilterSchema,
   wrongAnalyzeImageSchema,
   wrongAnalyzeTextSchema,
+  wrongReanswerSchema,
   wrongAiStatusSchema,
   aiGetUserProviderSchema,
   aiSetUserProviderSchema,
@@ -419,6 +425,11 @@ export function registerIpcHandlers(): void {
   handle(IPC.wrongAnalyzeText, (payload) => {
     const input = validate(wrongAnalyzeTextSchema, payload)
     return analyzeWrongText(input)
+  })
+
+  handle(IPC.wrongReanswer, (payload) => {
+    const input = validate(wrongReanswerSchema, payload)
+    return reanswerWrongQuestion(input)
   })
 
   handle(IPC.aiListProviders, () => listAiProviders())
