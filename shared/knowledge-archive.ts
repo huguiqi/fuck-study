@@ -1,5 +1,6 @@
 /**
  * 错题归档知识点契约：chips → knowledgeIds + 主 knowledge_id。
+ * 入库 match/create：未命中 chip 由 ensureKnowledgeLeaves 建叶子后再写 id。
  * 多 KP 落库走 SP-18 `question_knowledge`（syncQuestionKnowledgeIds / mergeQuestionKnowledgeIds），
  * 本文件不拥有 migration / join 表。
  */
