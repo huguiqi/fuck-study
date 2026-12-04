@@ -1,6 +1,7 @@
 /**
  * wrong-notebook 交换 JSON v1 的精简解析（纯函数，无框架依赖）。
  * 兼容：format/version 信封、{ questions }、纯数组；字段别名 text/stem 等。
+ * CSV / Markdown 由 wrong-import-parse 调度，不得改动本文件 JSON 语义。
  */
 
 export const WRONG_NOTEBOOK_FORMAT = 'wrong-notebook-questions' as const
@@ -8,6 +9,16 @@ export const WRONG_NOTEBOOK_VERSION = 1
 export const MAX_WRONG_IMPORT_QUESTIONS = 5000
 export const MAX_WRONG_IMPORT_TEXT = 20000
 export const MAX_WRONG_IMPORT_ANALYSIS = 50000
+
+/** 调用方可显式指定；xlsx/docx 留给 U3，本切片会报未支持 */
+export type WrongImportFormatHint = 'json' | 'csv' | 'md' | 'xlsx' | 'docx'
+
+export type WrongImportDetectedFormat =
+  | 'wrong-notebook-v1'
+  | 'questions-array'
+  | 'plain-array'
+  | 'csv'
+  | 'markdown'
 
 export interface WrongImportDraft {
   stem: string
@@ -22,7 +33,7 @@ export interface WrongImportDraft {
 }
 
 export interface WrongImportParseResult {
-  format: 'wrong-notebook-v1' | 'questions-array' | 'plain-array'
+  format: WrongImportDetectedFormat
   warnings: string[]
   questions: WrongImportDraft[]
   errors: { index: number; message: string }[]
@@ -139,7 +150,7 @@ function extractList(parsed: unknown): {
   return { list: obj.questions, format: 'questions-array', warnings }
 }
 
-/** 解析错题导入 JSON 文本（不落库） */
+/** 解析错题导入 JSON 文本（不落库）。保持 wrong-notebook-questions v1 / 数组别名兼容。 */
 export function parseWrongImportJson(raw: string): WrongImportParseResult {
   const trimmed = raw.trim()
   if (!trimmed) throw new Error('文件内容为空')

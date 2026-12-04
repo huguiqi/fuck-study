@@ -153,9 +153,12 @@ export const wrongAddSchema = z.object({
   score: z.number().min(0).max(100).optional()
 })
 
+export const wrongImportFormatHintSchema = z.enum(['json', 'csv', 'md', 'xlsx', 'docx'])
+
 export const wrongImportPreviewSchema = z.object({
   raw: z.string().min(1, '文件内容为空'),
-  fileName: z.string().min(1)
+  fileName: z.string().min(1),
+  format: wrongImportFormatHintSchema.optional()
 })
 
 export const wrongImportCommitSchema = z.object({
@@ -163,7 +166,8 @@ export const wrongImportCommitSchema = z.object({
   raw: z.string().min(1, '文件内容为空'),
   fileName: z.string().min(1),
   defaultSubjectId: z.number().int().positive().optional(),
-  defaultGrade: z.number().int().min(1).max(12).optional()
+  defaultGrade: z.number().int().min(1).max(12).optional(),
+  format: wrongImportFormatHintSchema.optional()
 })
 
 export const wrongAnalyzeImageSchema = z.object({
