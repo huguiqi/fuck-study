@@ -14,35 +14,14 @@
       <template v-else-if="status">
         <span>{{ status.provider }}{{ status.model ? ` · ${status.model}` : '' }}</span>
         <span v-if="!status.configured" class="msg">{{ status.hint || t.wrongbook.aiNotConfigured }}</span>
-      </template>
-    </div>
-
-    <div class="minimax-box">
-      <div class="minimax-head">
-        <strong>{{ t.wrongbook.minimaxCode }}</strong>
-        <span class="muted small">
-          {{ mmStatus?.autoCheckin ? t.wrongbook.minimaxAutoCheckinOn : t.wrongbook.minimaxAutoCheckinOff }}
+        <span v-else-if="status.checkIn" class="msg muted">
+          {{ status.checkIn.enabled ? t.wrongbook.aiCheckInOn : t.wrongbook.aiCheckInOff }}
+          <template v-if="status.checkIn.lastAt || status.checkIn.lastResult">
+            · {{ status.checkIn.lastResult || '' }}
+            <template v-if="status.checkIn.lastAt"> {{ formatCheckInAt(status.checkIn.lastAt) }}</template>
+          </template>
         </span>
-      </div>
-      <p v-if="mmStatus?.loggedIn" class="muted small">
-        {{ t.wrongbook.minimaxLoggedIn }}
-        <template v-if="mmStatus.name || mmStatus.email"> · {{ mmStatus.name || mmStatus.email }}</template>
-        <template v-if="mmStatus.lastCheckin"> · {{ mmStatus.lastCheckin.date }} {{ mmStatus.lastCheckin.status }}</template>
-      </p>
-      <div class="minimax-actions">
-        <Button
-          v-if="!mmStatus?.loggedIn"
-          :label="mmPolling ? t.wrongbook.minimaxPolling : t.wrongbook.minimaxLogin"
-          size="small"
-          outlined
-          :loading="mmPolling"
-          @click="startMiniMaxLogin"
-        />
-        <template v-else>
-          <Button :label="t.wrongbook.minimaxCheckin" size="small" outlined :loading="mmChecking" @click="manualCheckin" />
-          <Button :label="t.wrongbook.minimaxLogout" size="small" text @click="doLogout" />
-        </template>
-      </div>
+      </template>
     </div>
 
     <div class="tabs">
@@ -123,9 +102,9 @@ import Dialog from 'primevue/dialog'
 import Select from 'primevue/select'
 import Textarea from 'primevue/textarea'
 import { useToast } from 'primevue/usetoast'
-import { wrongApi } from '@/api'
+import { wrongApi, type WrongBookAiAnalyzeDraft, type WrongBookAiStatusPayload } from '@/api'
 import { t } from '@/i18n'
-import type { Subject, WrongBookAiDraft, WrongBookAiStatus } from '@shared/types'
+import type { Subject, WrongBookAiDraft } from '@shared/types'
 import WrongBookAddDialog from '@/components/wrongbook/WrongBookAddDialog.vue'
 
 const props = defineProps<{
@@ -144,42 +123,32 @@ const toast = useToast()
 const mode = ref<'text' | 'image'>('text')
 const questionText = ref('')
 const imageBase64 = ref('')
+const imageMimeType = ref('image/jpeg')
 const imagePreview = ref('')
 const fileInput = ref<HTMLInputElement | null>(null)
 const analyzing = ref(false)
 const statusLoading = ref(false)
-const status = ref<WrongBookAiStatus | null>(null)
+const status = ref<WrongBookAiStatusPayload | null>(null)
 const subjectId = ref(0)
 const reviewVisible = ref(false)
 const draft = ref<WrongBookAiDraft | null>(null)
-const mmStatus = ref<Awaited<ReturnType<typeof wrongApi.minimaxCodeStatus>> | null>(null)
-const mmPolling = ref(false)
-const mmChecking = ref(false)
-let pollTimer: ReturnType<typeof setInterval> | null = null
 
 const subjectOptions = computed(() => [
   { label: t.wrongbook.allSubjects, value: 0 },
   ...props.subjects.map((subject) => ({ label: subject.name, value: subject.id }))
 ])
 
-const subjectHint = computed(() => {
-  if (!subjectId.value) return null
-  return props.subjects.find((subject) => subject.id === subjectId.value)?.name ?? null
-})
-
 const canAnalyze = computed(() => {
-  if (!status.value?.configured) return false
+  // Status is advisory; allow attempt so stub channels can be exercised once IPC lands.
   if (mode.value === 'text') return questionText.value.trim().length > 0
   return imageBase64.value.length > 0
 })
 
 watch(visible, (open) => {
-  if (!open) {
-    stopPoll()
-    return
-  }
+  if (!open) return
   questionText.value = ''
   imageBase64.value = ''
+  imageMimeType.value = 'image/jpeg'
   imagePreview.value = ''
   draft.value = null
   subjectId.value = props.defaultSubjectId || props.subjects[0]?.id || 0
@@ -190,13 +159,10 @@ async function loadStatus(): Promise<void> {
   statusLoading.value = true
   try {
     status.value = await wrongApi.aiStatus()
-    mmStatus.value = await wrongApi.minimaxCodeStatus('cn')
   } catch (error) {
     status.value = {
       configured: false,
       provider: '?',
-      model: '',
-      baseUrl: '',
       hint: error instanceof Error ? error.message : t.wrongbook.aiNotConfigured
     }
   } finally {
@@ -204,67 +170,16 @@ async function loadStatus(): Promise<void> {
   }
 }
 
-function stopPoll(): void {
-  if (pollTimer) {
-    clearInterval(pollTimer)
-    pollTimer = null
-  }
-  mmPolling.value = false
-}
-
-async function startMiniMaxLogin(): Promise<void> {
-  stopPoll()
-  try {
-    const login = await wrongApi.minimaxCodeLoginStart('cn')
-    mmPolling.value = true
-    pollTimer = setInterval(() => {
-      void (async () => {
-        try {
-          const result = await wrongApi.minimaxCodeLoginPoll('cn')
-          if (result.status === 'ok') {
-            stopPoll()
-            await loadStatus()
-            toast.add({ severity: 'success', summary: t.wrongbook.minimaxCode, detail: t.wrongbook.minimaxLoggedIn, life: 2200 })
-          } else if (result.status === 'expired' || result.status === 'denied') {
-            stopPoll()
-            toast.add({ severity: 'warn', summary: t.wrongbook.minimaxCode, detail: result.status, life: 3000 })
-          }
-        } catch (error) {
-          stopPoll()
-          toast.add({ severity: 'error', summary: t.common.status.error, detail: messageOf(error), life: 3500 })
-        }
-      })()
-    }, Math.max(2000, login.intervalMs || 3000))
-  } catch (error) {
-    toast.add({ severity: 'error', summary: t.common.status.error, detail: messageOf(error), life: 3500 })
-  }
-}
-
-async function manualCheckin(): Promise<void> {
-  mmChecking.value = true
-  try {
-    const record = await wrongApi.minimaxCodeCheckin('cn')
-    await loadStatus()
-    toast.add({
-      severity: record.status === 'failed' ? 'error' : 'success',
-      summary: t.wrongbook.minimaxCheckin,
-      detail: record.status === 'failed' ? record.error || record.status : `${record.status}${record.points != null ? ` · ${record.points}` : ''}`,
-      life: 2800
-    })
-  } catch (error) {
-    toast.add({ severity: 'error', summary: t.common.status.error, detail: messageOf(error), life: 3500 })
-  } finally {
-    mmChecking.value = false
-  }
-}
-
-async function doLogout(): Promise<void> {
-  await wrongApi.minimaxCodeLogout('cn')
-  await loadStatus()
-}
-
 function pickImage(): void {
   fileInput.value?.click()
+}
+
+function mimeFromFile(file: File): string {
+  if (file.type && /^image\/(jpeg|png|webp)$/i.test(file.type)) return file.type
+  const name = file.name.toLowerCase()
+  if (name.endsWith('.png')) return 'image/png'
+  if (name.endsWith('.webp')) return 'image/webp'
+  return 'image/jpeg'
 }
 
 function onFile(event: Event): void {
@@ -274,6 +189,7 @@ function onFile(event: Event): void {
     toast.add({ severity: 'warn', summary: t.wrongbook.aiEntry, detail: t.wrongbook.aiImageHint, life: 3000 })
     return
   }
+  imageMimeType.value = mimeFromFile(file)
   const reader = new FileReader()
   reader.onload = () => {
     const result = String(reader.result || '')
@@ -287,18 +203,49 @@ function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : t.common.status.error
 }
 
+function formatCheckInAt(iso: string): string {
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return iso
+  return date.toLocaleString('zh-CN', { hour12: false })
+}
+
+/** Map agreed IPC draft (+ legacy aliases) into AddDialog's WrongBookAiDraft. */
+function toReviewDraft(raw: WrongBookAiAnalyzeDraft): WrongBookAiDraft {
+  const answer =
+    raw.answer != null && String(raw.answer).trim()
+      ? String(raw.answer).trim()
+      : (raw.answerText ?? '').trim()
+  return {
+    stem: raw.stem,
+    answerText: answer || undefined,
+    solution: raw.solution,
+    subjectName: raw.subjectHint || raw.subjectName,
+    grade: raw.grade,
+    type: raw.type,
+    difficulty: raw.difficulty,
+    knowledgePoints: raw.knowledgePoints,
+    source: raw.source
+  }
+}
+
 async function runAnalyze(): Promise<void> {
   if (!canAnalyze.value) return
   analyzing.value = true
   try {
     const common = {
-      subjectHint: subjectHint.value,
-      defaultGrade: props.defaultGrade ?? 1
+      userId: props.userId || undefined,
+      language: 'zh',
+      subjectId: subjectId.value || undefined
     }
-    draft.value =
+    const raw =
       mode.value === 'text'
         ? await wrongApi.analyzeText({ questionText: questionText.value.trim(), ...common })
-        : await wrongApi.analyzeImage({ imageBase64: imageBase64.value, ...common })
+        : await wrongApi.analyzeImage({
+            imageBase64: imageBase64.value,
+            mimeType: imageMimeType.value,
+            ...common
+          })
+    draft.value = toReviewDraft(raw)
     visible.value = false
     reviewVisible.value = true
   } catch (error) {
@@ -335,23 +282,6 @@ function onSaved(): void {
 .status.ok { color: var(--ink-soft); }
 .status.bad { color: #a14a3a; }
 .status .msg { line-height: 1.5; }
-
-.minimax-box {
-  margin-bottom: 12px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: var(--bg-sunken);
-}
-
-.minimax-head {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 6px;
-  font-size: 13px;
-}
-
-.minimax-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 
 .tabs { display: flex; gap: 8px; margin-bottom: 12px; }
 

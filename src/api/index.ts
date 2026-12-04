@@ -49,8 +49,6 @@ import type {
   User,
   WeeklyGoal,
   WrongBookAddInput,
-  WrongBookAiDraft,
-  WrongBookAiStatus,
   WrongBookFilter,
   WrongBookImportInput,
   WrongBookImportPreview,
@@ -66,6 +64,51 @@ import type {
   PrintSourceQuestion
 } from '@shared/print'
 import { invoke } from './client'
+
+/** Agreed P2 IPC draft (slice C ↔ slice B). Tolerates legacy field aliases. */
+export interface WrongBookAiAnalyzeDraft {
+  stem: string
+  answer?: string
+  solution?: string
+  subjectHint?: string
+  type?: QuestionType
+  difficulty?: number
+  grade?: number
+  /** legacy aliases from earlier P2 draft shape */
+  answerText?: string
+  subjectName?: string
+  knowledgePoints?: string[]
+  source?: string
+}
+
+export interface WrongBookAiStatusPayload {
+  provider: string
+  configured: boolean
+  checkIn?: {
+    enabled: boolean
+    lastAt?: string
+    lastResult?: string
+  }
+  /** optional extras from existing handlers */
+  model?: string
+  baseUrl?: string
+  hint?: string
+}
+
+export interface WrongBookAnalyzeTextInput {
+  userId?: number
+  questionText: string
+  language?: string
+  subjectId?: number
+}
+
+export interface WrongBookAnalyzeImageInput {
+  userId?: number
+  imageBase64: string
+  mimeType: string
+  language?: string
+  subjectId?: number
+}
 
 export const userApi = {
   list: () => invoke<User[]>(IPC.userList),
@@ -219,59 +262,16 @@ export const wrongApi = {
     invoke<WrongBookImportPreview>(IPC.wrongImportPreview, { raw, fileName }),
   importCommit: (input: WrongBookImportInput) =>
     invoke<WrongBookImportResult>(IPC.wrongImportCommit, input),
-  aiStatus: () => invoke<WrongBookAiStatus>(IPC.wrongAiStatus),
-  analyzeImage: (input: {
-    imageBase64: string
-    subjectHint?: string | null
-    gradeSemester?: string | null
-    defaultGrade?: number
-  }) => invoke<WrongBookAiDraft>(IPC.wrongAnalyzeImage, input),
-  analyzeText: (input: {
-    questionText: string
-    subjectHint?: string | null
-    gradeSemester?: string | null
-    defaultGrade?: number
-  }) => invoke<WrongBookAiDraft>(IPC.wrongAnalyzeText, input),
-  minimaxCodeStatus: (site: 'cn' | 'global' = 'cn') =>
-    invoke<{
-      loggedIn: boolean
-      invalid: boolean
-      name: string | null
-      email: string | null
-      userId: string | null
-      autoCheckin: boolean
-      lastCheckin: {
-        date: string
-        status: string
-        trigger: string
-        points?: number
-        streakDays?: number
-        error?: string
-        at: string
-      } | null
-    }>(IPC.wrongMinimaxCodeStatus, { site }),
-  minimaxCodeLoginStart: (site: 'cn' | 'global' = 'cn') =>
-    invoke<{ url: string; userCode: string | null; expiresAt: string; intervalMs: number }>(
-      IPC.wrongMinimaxCodeLoginStart,
-      { site }
-    ),
-  minimaxCodeLoginPoll: (site: 'cn' | 'global' = 'cn') =>
-    invoke<{ status: string; account?: { name: string | null; email: string | null; userId: string | null } }>(
-      IPC.wrongMinimaxCodeLoginPoll,
-      { site }
-    ),
-  minimaxCodeLogout: (site: 'cn' | 'global' = 'cn') =>
-    invoke<{ ok: boolean }>(IPC.wrongMinimaxCodeLogout, { site }),
-  minimaxCodeCheckin: (site: 'cn' | 'global' = 'cn') =>
-    invoke<{
-      date: string
-      status: string
-      trigger: string
-      points?: number
-      streakDays?: number
-      error?: string
-      at: string
-    }>(IPC.wrongMinimaxCodeCheckin, { site }),
+  /**
+   * P2 AI 录入 — channel names agreed in p2-parallel-split.
+   * Stubbed as literals so UI can merge before electron IPC lands / renames.
+   */
+  aiStatus: () =>
+    invoke<WrongBookAiStatusPayload>('wrong:aiStatus'),
+  analyzeImage: (input: WrongBookAnalyzeImageInput) =>
+    invoke<WrongBookAiAnalyzeDraft>('wrong:analyzeImage', input),
+  analyzeText: (input: WrongBookAnalyzeTextInput) =>
+    invoke<WrongBookAiAnalyzeDraft>('wrong:analyzeText', input),
   master: (userId: number, id: number, mastered: boolean) =>
     invoke<{ updated: boolean }>(IPC.wrongMaster, { userId, id, mastered }),
   remove: (userId: number, id: number) => invoke<{ deleted: boolean }>(IPC.wrongRemove, { userId, id }),

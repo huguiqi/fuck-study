@@ -71,7 +71,7 @@ export const wrongbook = {
     `新建 ${inserted} 题，关联已有题 ${linked} 题并写入错题本`,
   aiEntry: 'AI 识别',
   aiTitle: 'AI 录入错题',
-  aiHint: '文字解题或图片识题后需人工校对再入库。默认 AI_PROVIDER=minimax-code（OAuth + 自动签到）；密钥/Token 仅本机。',
+  aiHint: '文字解题或图片识题后需人工校对，确认再写入错题本。密钥/Token 仅本机，不自动入库。',
   aiTabText: '文字 AI',
   aiTabImage: '图片 OCR',
   aiTextPlaceholder: '粘贴或输入题干，AI 将补全答案与解析…',
@@ -80,15 +80,9 @@ export const wrongbook = {
   aiPickImage: '选择图片',
   aiImageHint: '支持 jpeg / png / webp（请先在本机转为这些格式；不上传 HEIC 原文件）',
   aiNotConfigured: 'AI 未配置',
+  aiCheckInOn: '自动签到：开',
+  aiCheckInOff: '自动签到：关',
   aiReviewTitle: '校对后入库',
   aiReviewHint: '请核对题干、答案与解析，确认后再加入错题本。',
-  aiBack: '返回修改输入',
-  minimaxCode: 'MiniMax Code',
-  minimaxLogin: '登录 MiniMax Code',
-  minimaxLogout: '退出登录',
-  minimaxCheckin: '立即签到',
-  minimaxPolling: '等待浏览器授权…',
-  minimaxLoggedIn: '已登录',
-  minimaxAutoCheckinOn: '自动签到：开',
-  minimaxAutoCheckinOff: '自动签到：关'
+  aiBack: '返回修改输入'
 }

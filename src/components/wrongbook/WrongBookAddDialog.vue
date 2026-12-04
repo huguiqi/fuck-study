@@ -199,15 +199,23 @@ function resolveSubjectId(name?: string): number | null {
 }
 
 function formFromDraft(draft: WrongBookAiDraft): AddForm {
+  const subjectHint =
+    draft.subjectName ||
+    (draft as WrongBookAiDraft & { subjectHint?: string }).subjectHint
+  const answerText =
+    draft.answerText ??
+    (typeof (draft as WrongBookAiDraft & { answer?: unknown }).answer === 'string'
+      ? ((draft as WrongBookAiDraft & { answer?: string }).answer ?? '')
+      : '')
   return {
-    subjectId: resolveSubjectId(draft.subjectName),
+    subjectId: resolveSubjectId(subjectHint),
     grade: draft.grade && draft.grade >= 1 && draft.grade <= 6 ? draft.grade : (props.defaultGrade ?? 1),
     type: draft.type ?? 'short_answer',
     difficulty: draft.difficulty ?? 2,
     knowledgeId: null,
     stem: draft.stem,
     optionsText: '',
-    answerText: draft.answerText ?? '',
+    answerText,
     solution: draft.solution ?? '',
     source: draft.source ?? ''
   }
