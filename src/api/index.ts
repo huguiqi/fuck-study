@@ -247,6 +247,33 @@ export const wrongApi = {
     defaultGrade?: number
     userId?: number
   }) => invoke<WrongBookAiDraft>(IPC.wrongAnalyzeText, input),
+  /**
+   * 校验页重新解答。IPC 缺失时回退 analyzeText，避免旧主进程直接炸。
+   */
+  reanswer: async (input: {
+    questionText: string
+    subjectHint?: string | null
+    gradeSemester?: string | null
+    defaultGrade?: number
+    userId?: number
+    imageBase64?: string | null
+  }) => {
+    try {
+      return await invoke<WrongBookAiDraft>(IPC.wrongReanswer, input)
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      if (/非法的调用通道|wrong:reanswer|No handler|not a function/i.test(message)) {
+        return invoke<WrongBookAiDraft>(IPC.wrongAnalyzeText, {
+          questionText: input.questionText,
+          subjectHint: input.subjectHint,
+          gradeSemester: input.gradeSemester,
+          defaultGrade: input.defaultGrade,
+          userId: input.userId
+        })
+      }
+      throw error
+    }
+  },
   minimaxCodeStatus: (site: 'cn' | 'global' = 'cn') =>
     invoke<{
       loggedIn: boolean

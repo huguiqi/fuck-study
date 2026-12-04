@@ -1,5 +1,6 @@
 import { getDb } from '../connection'
 import { CUSTOM_QUESTION_ID_BASE } from '../../../shared/constants'
+import { ensureKnowledgeLeaves, setQuestionKnowledgeLinks } from './content.repo'
 import { createQuestion, mapQuestion, type QuestionRow } from './question.repo'
 import { markWrong } from './session.shared'
 import type {
@@ -97,10 +98,17 @@ export function addWrongEntry(input: WrongBookAddInput): WrongBookItem {
         : ''
       : input.answer
 
+  // chips 全量：选/建叶子 → 主 knowledge_id + question_knowledge 多对多
+  const chipNames = (input.knowledgePoints ?? []).map((name) => name.trim()).filter(Boolean)
+  const resolved = chipNames.length
+    ? ensureKnowledgeLeaves(input.subjectId, input.grade, chipNames)
+    : { ids: [] as number[], names: [] as string[] }
+  const primaryKnowledgeId = resolved.ids[0] ?? input.knowledgeId ?? null
+
   const question = createQuestion({
     subjectId: input.subjectId,
     grade: input.grade,
-    knowledgeId: input.knowledgeId ?? null,
+    knowledgeId: primaryKnowledgeId,
     type,
     difficulty: input.difficulty ?? 2,
     stem: input.stem,
@@ -110,6 +118,10 @@ export function addWrongEntry(input: WrongBookAddInput): WrongBookItem {
     source: input.source?.trim() || '错题本录入',
     score: input.score ?? 2
   })
+
+  if (resolved.ids.length > 0) {
+    setQuestionKnowledgeLinks(question.id, resolved.ids)
+  }
 
   markWrong(input.userId, question.id)
 

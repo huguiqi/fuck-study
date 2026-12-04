@@ -50,6 +50,15 @@ CREATE INDEX IF NOT EXISTS idx_question_filter ON question(subject_id, grade, ty
 CREATE UNIQUE INDEX IF NOT EXISTS idx_question_fingerprint ON question(fingerprint);
 CREATE INDEX IF NOT EXISTS idx_question_knowledge ON question(knowledge_id);
 
+-- 一题多知识点（校验页 chips 全量落库；主 knowledge_id 仍保留为首个）
+CREATE TABLE IF NOT EXISTS question_knowledge (
+  question_id  INTEGER NOT NULL REFERENCES question(id) ON DELETE CASCADE,
+  knowledge_id INTEGER NOT NULL REFERENCES knowledge_point(id) ON DELETE CASCADE,
+  sort         INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (question_id, knowledge_id)
+);
+CREATE INDEX IF NOT EXISTS idx_qk_knowledge ON question_knowledge(knowledge_id);
+
 CREATE TABLE IF NOT EXISTS paper (
   id          INTEGER PRIMARY KEY AUTOINCREMENT,
   title       TEXT NOT NULL,

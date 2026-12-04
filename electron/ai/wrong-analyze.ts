@@ -127,11 +127,20 @@ export async function analyzeWrongImage(input: {
     userId: input.userId
   })
   const parsed = parseQuestionResponse(text, 'analyze')
-  return toDraft(parsed, {
+  const draft = toDraft(parsed, {
     subjectHint: input.subjectHint,
     defaultGrade: input.defaultGrade ?? 1,
     source: '错题AI识图'
   })
+  const hasFigureRaw = (text.match(/<has_figure>\s*(true|false)\s*<\/has_figure>/i)?.[1] || '').toLowerCase()
+  // 默认保留整题原图（figure 流水线由 P0 补齐；校验 UI 可先预览原图）
+  return {
+    ...draft,
+    originalImageUrl: input.imageBase64.startsWith('data:')
+      ? input.imageBase64
+      : `data:${image.mimeType};base64,${image.base64}`,
+    hasFigure: hasFigureRaw === 'true'
+  }
 }
 
 export async function analyzeWrongText(input: {
@@ -159,6 +168,27 @@ export async function analyzeWrongText(input: {
     forceStem: questionText,
     source: '错题AI解题'
   })
+}
+
+/**
+ * 校验页「重新解答」：按校正后题干重跑 reanswer。
+ * 可选附带原图（当前主进程文本链路可忽略；保留字段对齐 WN）。
+ */
+export async function reanswerWrongQuestion(input: {
+  questionText: string
+  subjectHint?: string | null
+  gradeSemester?: string | null
+  defaultGrade?: number
+  userId?: number | null
+  imageBase64?: string | null
+}): Promise<WrongBookAiDraft> {
+  const draft = await analyzeWrongText(input)
+  return {
+    ...draft,
+    source: draft.source || '错题AI重新解答',
+    // 保留调用方原图，便于校验页预览不丢
+    originalImageUrl: input.imageBase64?.startsWith('data:') ? input.imageBase64 : draft.originalImageUrl
+  }
 }
 
 export { aiStatus }

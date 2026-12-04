@@ -285,6 +285,8 @@ export interface WrongBookAddInput {
   subjectId: number
   grade: number
   knowledgeId?: number | null
+  /** 校验页 chips：全部落库（叶子 KP + 主 knowledge_id + question_knowledge） */
+  knowledgePoints?: string[]
   type?: QuestionType
   difficulty?: number
   stem: string
@@ -294,6 +296,9 @@ export interface WrongBookAddInput {
   source?: string | null
   score?: number
 }
+
+/** 配图字段（对齐 WN；P0/P4 可补齐产出，校验 UI 只读预览） */
+export type FigureSource = 'svg' | 'image' | 'upload'
 
 /** AI 识别/解题后的校对草稿（入本前人工确认） */
 export interface WrongBookAiDraft {
@@ -308,6 +313,14 @@ export interface WrongBookAiDraft {
   source?: string
   wrongAnswerText?: string
   mistakeAnalysis?: string
+  /** 整题原图 data URL（识图保留） */
+  originalImageUrl?: string | null
+  hasFigure?: boolean
+  figureSvg?: string | null
+  figureImage?: string | null
+  figureUploadImage?: string | null
+  figureSource?: FigureSource | null
+  analysisFigureSvg?: string | null
 }
 
 export interface WrongBookAiStatus {

@@ -143,6 +143,7 @@ export const wrongAddSchema = z.object({
   subjectId: z.number().int().positive(),
   grade: z.number().int().min(1).max(12),
   knowledgeId: z.number().int().positive().nullable().optional(),
+  knowledgePoints: z.array(z.string().trim().min(1).max(100)).max(20).optional(),
   type: questionTypeSchema.optional(),
   difficulty: z.number().int().min(1).max(3).optional(),
   stem: z.string().trim().min(1, '题干不能为空').max(20000),
@@ -203,6 +204,16 @@ export const wrongAnalyzeTextSchema = z.object({
   gradeSemester: z.string().max(100).nullable().optional(),
   defaultGrade: z.number().int().min(1).max(12).optional(),
   userId: z.number().int().positive().optional()
+})
+
+/** 校验页重新解答（与 analyzeText 同形；保留 image 可选供后续错因） */
+export const wrongReanswerSchema = z.object({
+  questionText: z.string().trim().min(1, '题干不能为空').max(20000),
+  subjectHint: z.string().max(100).nullable().optional(),
+  gradeSemester: z.string().max(100).nullable().optional(),
+  defaultGrade: z.number().int().min(1).max(12).optional(),
+  userId: z.number().int().positive().optional(),
+  imageBase64: z.string().min(32).nullable().optional()
 })
 
 export const wrongAiStatusSchema = z.object({

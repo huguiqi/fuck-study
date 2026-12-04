@@ -40,6 +40,8 @@ export const IPC = {
   wrongAiStatus: 'wrong:aiStatus',
   wrongAnalyzeImage: 'wrong:analyzeImage',
   wrongAnalyzeText: 'wrong:analyzeText',
+  /** 校验页「重新解答」：按校正后题干 reanswer */
+  wrongReanswer: 'wrong:reanswer',
   wrongMinimaxCodeStatus: 'wrong:minimaxCodeStatus',
   wrongMinimaxCodeLoginStart: 'wrong:minimaxCodeLoginStart',
   wrongMinimaxCodeLoginPoll: 'wrong:minimaxCodeLoginPoll',

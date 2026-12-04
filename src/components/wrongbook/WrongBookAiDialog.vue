@@ -108,7 +108,7 @@
     </template>
   </Dialog>
 
-  <WrongBookAddDialog
+  <AiReviewShell
     v-model:visible="reviewVisible"
     :subjects="subjects"
     :user-id="userId"
@@ -130,7 +130,7 @@ import { useToast } from 'primevue/usetoast'
 import { wrongApi } from '@/api'
 import { t } from '@/i18n'
 import type { Subject, WrongBookAiDraft, WrongBookAiStatus } from '@shared/types'
-import WrongBookAddDialog from '@/components/wrongbook/WrongBookAddDialog.vue'
+import AiReviewShell from '@/components/wrongbook/review/AiReviewShell.vue'
 
 const props = defineProps<{
   subjects: Subject[]
