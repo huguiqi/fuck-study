@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  Windows 10/11 · Electron 44 · Vue 3.5 · TypeScript · MIT
+  Windows 10/11 ·macos 15+ ·  Electron 44 · Vue 3.5 · TypeScript · MIT
 </p>
 
 ## 项目简介
