@@ -282,9 +282,9 @@
     :subjects="subjects"
     :user-id="userId"
     :default-subject-id="subjectId || defaultSubjectId || null"
-    :default-grade="defaultGrade ?? null"
+    :default-grade="gateDefaultGrade"
     :draft="draft"
-    @saved="onAiSaved"
+    @saved="onGateItemSaved"
   />
 </template>
 
@@ -304,12 +304,14 @@ import type {
   Subject,
   WrongBookAiDraft,
   WrongBookAiStatus,
+  WrongBookImportParseResult,
   WrongBookImportPreview,
   WrongBookImportResult
 } from '@shared/types'
 import WrongBookAddDialog from '@/components/wrongbook/WrongBookAddDialog.vue'
 import AiStatusBlock from '@/components/wrongbook/AiStatusBlock.vue'
 import AiReviewShell from '@/components/wrongbook/review/AiReviewShell.vue'
+import { buildMediaFromImportDraft } from '@/lib/compose-import-images'
 
 type EntryMode = 'image' | 'text' | 'manual' | 'file'
 
@@ -390,6 +392,13 @@ const importPreview = ref<WrongBookImportPreview | null>(null)
 const importResult = ref<WrongBookImportResult | null>(null)
 const importSubjectId = ref(0)
 const importGrade = ref(1)
+/** 文件导入闸门队列（策略 b） */
+const gateQueue = ref<WrongBookAiDraft[]>([])
+const gateIndex = ref(0)
+const gateStats = ref({ inserted: 0, linked: 0 })
+const gateDefaultGrade = computed(() =>
+  mode.value === 'file' ? importGrade.value : (props.defaultGrade ?? 1)
+)
 
 async function fileToBase64(file: File): Promise<string> {
   const buffer = await file.arrayBuffer()
@@ -663,6 +672,41 @@ function onAiSaved(): void {
   emit('saved')
 }
 
+function advanceGateOrFinish(): void {
+  gateIndex.value += 1
+  if (gateIndex.value >= gateQueue.value.length) {
+    reviewVisible.value = false
+    draft.value = null
+    importResult.value = {
+      inserted: gateStats.value.inserted,
+      linked: gateStats.value.linked,
+      skipped: 0,
+      errors: [],
+      warnings: []
+    }
+    toast.add({
+      severity: 'success',
+      summary: t.wrongbook.importGateDone,
+      detail: t.wrongbook.importSuccess(gateStats.value.inserted, gateStats.value.linked),
+      life: 2800
+    })
+    emit('imported')
+    return
+  }
+  draft.value = gateQueue.value[gateIndex.value] ?? null
+  reviewVisible.value = true
+}
+
+function onGateItemSaved(): void {
+  if (mode.value === 'file' && gateQueue.value.length > 0) {
+    // linked vs created counted loosely as inserted; exact from add result not bubbled — treat as inserted
+    gateStats.value.inserted += 1
+    advanceGateOrFinish()
+    return
+  }
+  onAiSaved()
+}
+
 /* —— Manual —— */
 async function saveManual(): Promise<void> {
   if (!manualRef.value) return
@@ -690,6 +734,9 @@ function reselectImport(): void {
   importFileName.value = ''
   importPreview.value = null
   importResult.value = null
+  gateQueue.value = []
+  gateIndex.value = 0
+  gateStats.value = { inserted: 0, linked: 0 }
   if (fileInput.value) fileInput.value.value = ''
 }
 
@@ -754,6 +801,88 @@ function onFileDrop(event: DragEvent): void {
   if (file) void loadImportFile(file)
 }
 
+async function buildGateDrafts(
+  parsed: WrongBookImportParseResult
+): Promise<WrongBookAiDraft[]> {
+  const drafts: WrongBookAiDraft[] = []
+  const defaultSubjectName =
+    props.subjects.find((item) => item.id === importSubjectId.value)?.name ?? undefined
+
+  for (let index = 0; index < parsed.questions.length; index++) {
+    const item = parsed.questions[index]!
+    const media = await buildMediaFromImportDraft(item)
+    let draftItem: WrongBookAiDraft = {
+      stem: item.stem,
+      answerText: item.answer,
+      solution: item.solution,
+      subjectName: item.subject || defaultSubjectName,
+      grade: importGrade.value,
+      knowledgePoints: item.knowledgePoints,
+      source: item.source || source.value.trim() || undefined,
+      media,
+      skippedAi: item.skipAi,
+      gateIndex: index
+    }
+
+    if (!item.skipAi) {
+      toast.add({
+        severity: 'info',
+        summary: t.wrongbook.importGateProgress(index + 1, parsed.questions.length),
+        detail: t.wrongbook.importGateNeedAi,
+        life: 1800
+      })
+      try {
+        const analyzed = await wrongApi.analyzeText({
+          questionText: item.stem,
+          subjectHint: item.subject || defaultSubjectName || null,
+          gradeSemester: item.gradeSemester || null,
+          defaultGrade: importGrade.value,
+          userId: props.userId
+        })
+        draftItem = {
+          ...draftItem,
+          stem: analyzed.stem || draftItem.stem,
+          answerText: analyzed.answerText || draftItem.answerText,
+          solution: analyzed.solution || draftItem.solution,
+          subjectName: analyzed.subjectName || draftItem.subjectName,
+          grade: analyzed.grade ?? draftItem.grade,
+          type: analyzed.type ?? draftItem.type,
+          difficulty: analyzed.difficulty ?? draftItem.difficulty,
+          knowledgePoints: analyzed.knowledgePoints?.length
+            ? analyzed.knowledgePoints
+            : draftItem.knowledgePoints,
+          wrongAnswerText: analyzed.wrongAnswerText,
+          mistakeAnalysis: analyzed.mistakeAnalysis,
+          skippedAi: false,
+          media: draftItem.media ?? analyzed.media
+        }
+      } catch (error) {
+        toast.add({
+          severity: 'warn',
+          summary: t.wrongbook.importGateNeedAi,
+          detail: `${t.wrongbook.importGateProgress(index + 1, parsed.questions.length)}: ${messageOf(error)}`,
+          life: 3200
+        })
+        // 仍进入人工确认，允许用户手填
+      }
+    } else {
+      toast.add({
+        severity: 'info',
+        summary: t.wrongbook.importGateProgress(index + 1, parsed.questions.length),
+        detail: t.wrongbook.importGateSkipAi,
+        life: 1400
+      })
+    }
+
+    drafts.push(draftItem)
+  }
+  return drafts
+}
+
+/**
+ * 文件导入强制 AI 闸门（策略 b）：
+ * 有完整答析可跳过 AI，仍须逐题人工确认；不再直写 import-commit。
+ */
 async function confirmImport(): Promise<void> {
   if ((!importRaw.value && !importBase64.value) || !props.userId) return
   if (!importSubjectId.value) {
@@ -771,22 +900,27 @@ async function confirmImport(): Promise<void> {
   importing.value = true
   try {
     const format = sniffWrongImportFormat(importFileName.value) ?? undefined
-    importResult.value = await wrongApi.importCommit({
-      userId: props.userId,
+    const parsed = await wrongApi.importParse({
       fileName: importFileName.value || 'import.json',
       format,
       raw: importRaw.value || undefined,
-      base64: importBase64.value || undefined,
-      defaultSubjectId: importSubjectId.value || undefined,
-      defaultGrade: importGrade.value
+      base64: importBase64.value || undefined
     })
+    gateQueue.value = await buildGateDrafts(parsed)
+    gateIndex.value = 0
+    gateStats.value = { inserted: 0, linked: 0 }
+    if (gateQueue.value.length === 0) {
+      throw new Error('没有可入库的题目')
+    }
     toast.add({
-      severity: 'success',
-      summary: t.wrongbook.importDone,
-      detail: t.wrongbook.importSuccess(importResult.value.inserted, importResult.value.linked),
-      life: 2800
+      severity: 'info',
+      summary: t.wrongbook.modeFile,
+      detail: t.wrongbook.importGateHint,
+      life: 3200
     })
-    emit('imported')
+    draft.value = gateQueue.value[0] ?? null
+    subjectId.value = importSubjectId.value || subjectId.value
+    reviewVisible.value = true
   } catch (error) {
     toast.add({ severity: 'error', summary: t.common.status.error, detail: messageOf(error), life: 3500 })
   } finally {

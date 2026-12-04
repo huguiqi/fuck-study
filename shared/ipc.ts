@@ -38,6 +38,10 @@ export const IPC = {
   wrongAdd: 'wrong:add',
   wrongImportPreview: 'wrong:import-preview',
   wrongImportCommit: 'wrong:import-commit',
+  /** 闸门：解析完整草稿（含 images/figure*），不落库 */
+  wrongImportParse: 'wrong:import-parse',
+  /** 规范化 fingerprint 查重 */
+  wrongFindDuplicate: 'wrong:find-duplicate',
   // P2 AI channels: camelCase (agreed with UI slice / p2-parallel-split)
   wrongAiStatus: 'wrong:aiStatus',
   wrongAnalyzeImage: 'wrong:analyzeImage',

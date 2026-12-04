@@ -471,7 +471,18 @@ async function confirmSave(): Promise<void> {
     return
   }
 
-  const media = liveDraft.value || props.draft
+  const draftMedia = liveDraft.value || props.draft
+  const mediaPayload = {
+    originalImage: draftMedia?.originalImage ?? draftMedia?.media?.originalImage ?? null,
+    hasFigure: draftMedia?.hasFigure ?? draftMedia?.media?.hasFigure ?? null,
+    figureSvg: draftMedia?.figureSvg ?? draftMedia?.media?.figureSvg ?? null,
+    figureImage: draftMedia?.figureImage ?? draftMedia?.media?.figureImage ?? null,
+    figureUploadImage: draftMedia?.figureUploadImage ?? draftMedia?.media?.figureUploadImage ?? null,
+    figureSource: draftMedia?.figureSource ?? draftMedia?.media?.figureSource ?? null,
+    figureScale: draftMedia?.figureScale ?? draftMedia?.media?.figureScale ?? null,
+    figureAlign: draftMedia?.figureAlign ?? draftMedia?.media?.figureAlign ?? null,
+    analysisFigureSvg: draftMedia?.analysisFigureSvg ?? draftMedia?.media?.analysisFigureSvg ?? null
+  }
   const input: WrongBookAddInput = {
     userId: props.userId,
     subjectId: form.subjectId,
@@ -483,15 +494,8 @@ async function confirmSave(): Promise<void> {
     answer,
     solution: form.solution.trim() || null,
     source: form.source.trim() || null,
-    originalImage: media?.originalImage ?? null,
-    hasFigure: media?.hasFigure,
-    figureSvg: media?.figureSvg ?? null,
-    figureImage: media?.figureImage ?? null,
-    figureUploadImage: media?.figureUploadImage ?? null,
-    figureSource: media?.figureSource || undefined,
-    figureScale: media?.figureScale ?? undefined,
-    figureAlign: media?.figureAlign ?? undefined,
-    analysisFigureSvg: media?.analysisFigureSvg ?? null
+    existingQuestionId: draftMedia?.existingQuestionId ?? null,
+    media: mediaPayload
   }
 
   saving.value = true

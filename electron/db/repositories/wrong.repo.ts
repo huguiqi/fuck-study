@@ -1,11 +1,24 @@
 import { getDb } from '../connection'
 import { CUSTOM_QUESTION_ID_BASE } from '../../../shared/constants'
-import { ensureKnowledgeLeaves } from './content.repo'
-import { createQuestion, mapQuestion, type QuestionRow } from './question.repo'
+import {
+  fillEmptyQuestionMediaOnLink,
+  findDuplicateQuestion,
+  getQuestion,
+  linkOrInsertQuestion,
+  mapQuestion,
+  type QuestionRow
+} from './question.repo'
 import { markWrong } from './session.shared'
+import {
+  archiveQuestionKnowledge,
+  mergeArchiveQuestionKnowledge,
+  resolveKnowledgeForArchive
+} from './knowledge-archive.repo'
 import type {
   QuestionAnswer,
   WrongBookAddInput,
+  WrongBookAddResult,
+  WrongBookDuplicateHit,
   WrongBookFilter,
   WrongBookItem,
   WrongBookPage
@@ -89,61 +102,20 @@ export function pageWrongBook(filter: WrongBookFilter): WrongBookPage {
   return { items, total }
 }
 
-export function addWrongEntry(input: WrongBookAddInput): WrongBookItem {
-  const type = input.type ?? 'short_answer'
-  const answer: QuestionAnswer =
-    input.answer === undefined || input.answer === null
-      ? type === 'short_answer'
-        ? { reference: '', keywords: [] }
-        : ''
-      : input.answer
-
-  // chips 名 → 叶子 KP；与 SP-18 knowledgeIds 合并后由 createQuestion 写关联表
-  const chipNames = (input.knowledgePoints ?? []).map((name) => name.trim()).filter(Boolean)
-  const fromNames = chipNames.length
-    ? ensureKnowledgeLeaves(input.subjectId, input.grade, chipNames).ids
-    : []
-  const knowledgeIds = [
-    ...new Set([...(input.knowledgeIds ?? []), ...fromNames].filter((id) => Number.isInteger(id) && id > 0))
-  ]
-
-  const question = createQuestion({
-    subjectId: input.subjectId,
-    grade: input.grade,
-    knowledgeId: knowledgeIds[0] ?? input.knowledgeId ?? null,
-    knowledgeIds,
-    type,
-    difficulty: input.difficulty ?? 2,
-    stem: input.stem,
-    options: input.options,
-    answer,
-    solution: input.solution ?? null,
-    source: input.source?.trim() || '错题本录入',
-    score: input.score ?? 2,
-    originalImage: input.originalImage ?? null,
-    hasFigure: input.hasFigure,
-    figureSvg: input.figureSvg ?? null,
-    figureImage: input.figureImage ?? null,
-    figureUploadImage: input.figureUploadImage ?? null,
-    figureSource: input.figureSource,
-    figureScale: input.figureScale,
-    figureAlign: input.figureAlign,
-    analysisFigureSvg: input.analysisFigureSvg ?? null
-  })
-
-  markWrong(input.userId, question.id)
-
+function loadWrongBookItem(userId: number, questionId: number): WrongBookItem {
   const row = getDb()
     .prepare(
       `SELECT wb.id AS wb_id, wb.wrong_count, wb.last_wrong_at, wb.mastered
        FROM wrong_book wb
        WHERE wb.user_id = ? AND wb.question_id = ?`
     )
-    .get(input.userId, question.id) as
+    .get(userId, questionId) as
     | { wb_id: number; wrong_count: number; last_wrong_at: string; mastered: number }
     | undefined
 
   if (!row) throw new Error('写入错题本失败')
+  const question = getQuestion(questionId)
+  if (!question) throw new Error('题目不存在')
 
   return {
     id: row.wb_id,
@@ -152,6 +124,127 @@ export function addWrongEntry(input: WrongBookAddInput): WrongBookItem {
     lastWrongAt: row.last_wrong_at,
     mastered: Boolean(row.mastered)
   }
+}
+
+function mediaFromInput(input: WrongBookAddInput) {
+  if (input.media) return input.media
+  // AI 校验页仍可能传扁平图字段；折叠进 media 供 create/link 使用
+  if (
+    input.originalImage ||
+    input.figureSvg ||
+    input.figureImage ||
+    input.figureUploadImage ||
+    input.analysisFigureSvg ||
+    input.hasFigure !== undefined
+  ) {
+    return {
+      originalImage: input.originalImage ?? null,
+      hasFigure: input.hasFigure ?? null,
+      figureSvg: input.figureSvg ?? null,
+      figureImage: input.figureImage ?? null,
+      figureUploadImage: input.figureUploadImage ?? null,
+      figureSource: input.figureSource ?? null,
+      figureScale: input.figureScale ?? null,
+      figureAlign: input.figureAlign ?? null,
+      analysisFigureSvg: input.analysisFigureSvg ?? null
+    }
+  }
+  return null
+}
+
+/**
+ * link-or-insert + markWrong。
+ * multi-KP → SP-18 syncQuestionKnowledgeIds / mergeQuestionKnowledgeIds。
+ * media → create 走 NewQuestion 图字段；link 走 fillEmptyQuestionMediaOnLink。
+ */
+export function addWrongEntry(input: WrongBookAddInput): WrongBookAddResult {
+  const type = input.type ?? 'short_answer'
+  const answer: QuestionAnswer =
+    input.answer === undefined || input.answer === null
+      ? type === 'short_answer'
+        ? { reference: '', keywords: [] }
+        : ''
+      : input.answer
+
+  const knowledge = resolveKnowledgeForArchive({
+    subjectId: input.subjectId,
+    grade: input.grade,
+    knowledgeId: input.knowledgeId,
+    knowledgeIds: input.knowledgeIds,
+    knowledgePoints: input.knowledgePoints
+  })
+
+  const media = mediaFromInput(input)
+  let linkMode: WrongBookAddResult['linkMode'] = 'created'
+  let questionId: number
+
+  if (input.existingQuestionId) {
+    const existing = getQuestion(input.existingQuestionId)
+    if (!existing) throw new Error('所选题目不存在')
+    questionId = existing.id
+    linkMode = 'explicit'
+    fillEmptyQuestionMediaOnLink(questionId, media)
+    mergeArchiveQuestionKnowledge(questionId, knowledge)
+  } else {
+    const { question, linked } = linkOrInsertQuestion({
+      subjectId: input.subjectId,
+      grade: input.grade,
+      knowledgeId: knowledge.primaryKnowledgeId,
+      knowledgeIds: knowledge.knowledgeIds,
+      type,
+      difficulty: input.difficulty ?? 2,
+      stem: input.stem,
+      options: input.options,
+      answer,
+      solution: input.solution ?? null,
+      source: input.source?.trim() || '错题本录入',
+      score: input.score ?? 2,
+      // create 路径由 SP-18 createQuestion 落图；link 时忽略下列字段，改走 fillEmpty
+      originalImage: media?.originalImage ?? undefined,
+      hasFigure: media?.hasFigure ?? undefined,
+      figureSvg: media?.figureSvg ?? undefined,
+      figureImage: media?.figureImage ?? undefined,
+      figureUploadImage: media?.figureUploadImage ?? undefined,
+      figureSource: media?.figureSource ?? undefined,
+      figureScale: media?.figureScale ?? undefined,
+      figureAlign: media?.figureAlign ?? undefined,
+      analysisFigureSvg: media?.analysisFigureSvg ?? undefined
+    })
+    questionId = question.id
+    linkMode = linked ? 'fingerprint' : 'created'
+    if (linked) {
+      fillEmptyQuestionMediaOnLink(questionId, media)
+      mergeArchiveQuestionKnowledge(questionId, knowledge)
+    } else {
+      // createQuestion 已 sync knowledgeIds；再 archive 幂等
+      archiveQuestionKnowledge(questionId, knowledge)
+    }
+  }
+
+  markWrong(input.userId, questionId)
+
+  const item = loadWrongBookItem(input.userId, questionId)
+  return {
+    ...item,
+    linked: linkMode !== 'created',
+    linkMode
+  }
+}
+
+export function findWrongDuplicate(input: {
+  subjectId: number
+  grade: number
+  type?: string
+  stem: string
+  options?: unknown
+}): WrongBookDuplicateHit | null {
+  return findDuplicateQuestion({
+    subjectId: input.subjectId,
+    grade: input.grade,
+    type: input.type ?? 'short_answer',
+    stem: input.stem,
+    options: input.options
+  })
 }
 
 export function setMastered(userId: number, id: number, mastered: boolean): void {

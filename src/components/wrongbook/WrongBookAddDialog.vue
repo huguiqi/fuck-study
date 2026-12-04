@@ -17,8 +17,11 @@
       :knowledge-options="knowledgeOptions"
       :show-options="showOptions"
       :hint="dialogHint"
+      :duplicate="duplicate"
       @subject-grade-change="onSubjectGradeChange"
       @patch="onFormPatch"
+      @add-chip="onAddChip"
+      @remove-chip="onRemoveChip"
     />
     <template #footer>
       <Button :label="t.common.actions.cancel" text @click="visible = false" />
@@ -36,8 +39,11 @@
       :knowledge-options="knowledgeOptions"
       :show-options="showOptions"
       :hint="dialogHint"
+      :duplicate="duplicate"
       @subject-grade-change="onSubjectGradeChange"
       @patch="onFormPatch"
+      @add-chip="onAddChip"
+      @remove-chip="onRemoveChip"
     />
     <div v-if="showFooter" class="panel-footer">
       <Button :label="t.common.actions.save" :loading="saving" @click="save" />
@@ -59,7 +65,8 @@ import type {
   QuestionType,
   Subject,
   WrongBookAddInput,
-  WrongBookAiDraft
+  WrongBookAiDraft,
+  WrongBookDuplicateHit
 } from '@shared/types'
 import WrongBookAddFormFields from '@/components/wrongbook/WrongBookAddFormFields.vue'
 
@@ -74,6 +81,8 @@ interface AddForm {
   type: QuestionType
   difficulty: number
   knowledgeId: number | null
+  knowledgePoints: string[]
+  existingQuestionId: number | null
   stem: string
   optionsText: string
   answerText: string
@@ -87,13 +96,9 @@ const props = withDefaults(
     userId: number
     defaultSubjectId?: number | null
     defaultGrade?: number | null
-    /** AI 校对预填；有值时标题改用校对文案 */
     draft?: WrongBookAiDraft | null
-    /** 嵌入统一录入壳时不包 Dialog */
     embedded?: boolean
-    /** 嵌入时是否显示底部保存按钮（统一壳可自管 footer） */
     showFooter?: boolean
-    /** 嵌入时由父级传入的默认来源 */
     defaultSource?: string | null
   }>(),
   {
@@ -111,6 +116,7 @@ const emit = defineEmits<{
 const toast = useToast()
 const saving = ref(false)
 const knowledgeTree = ref<KnowledgePoint[]>([])
+const duplicate = ref<WrongBookDuplicateHit | null>(null)
 const form = reactive<AddForm>(createEmptyForm())
 
 const gradeOptions = [1, 2, 3, 4, 5, 6].map((value) => ({ label: GRADE_LABEL(value), value }))
@@ -143,12 +149,21 @@ watch(
   }
 )
 
+watch(
+  () => [form.subjectId, form.grade, form.type, form.stem] as const,
+  () => {
+    void refreshDuplicate()
+  }
+)
+
 function resetForm(): void {
   Object.assign(form, props.draft ? formFromDraft(props.draft) : createEmptyForm())
   if (!props.draft && props.defaultSource?.trim()) {
     form.source = props.defaultSource.trim()
   }
+  duplicate.value = null
   void loadKnowledge()
+  void refreshDuplicate()
 }
 
 function flattenKnowledge(list: KnowledgePoint[], depth = 0): KnowledgeOption[] {
@@ -165,6 +180,8 @@ function createEmptyForm(): AddForm {
     type: 'short_answer',
     difficulty: 2,
     knowledgeId: null,
+    knowledgePoints: [],
+    existingQuestionId: null,
     stem: '',
     optionsText: '',
     answerText: '',
@@ -190,6 +207,8 @@ function formFromDraft(draft: WrongBookAiDraft): AddForm {
     type: draft.type ?? 'short_answer',
     difficulty: draft.difficulty ?? 2,
     knowledgeId: null,
+    knowledgePoints: [...(draft.knowledgePoints ?? [])],
+    existingQuestionId: draft.existingQuestionId ?? null,
     stem: draft.stem,
     optionsText: '',
     answerText: draft.answerText ?? '',
@@ -218,6 +237,24 @@ async function loadKnowledge(): Promise<void> {
   }
 }
 
+async function refreshDuplicate(): Promise<void> {
+  if (!form.subjectId || !form.stem.trim()) {
+    duplicate.value = null
+    return
+  }
+  try {
+    duplicate.value = await wrongApi.findDuplicate({
+      subjectId: form.subjectId,
+      grade: form.grade,
+      type: form.type,
+      stem: form.stem,
+      options: textToOptions()
+    })
+  } catch {
+    duplicate.value = null
+  }
+}
+
 function onSubjectGradeChange(): void {
   form.knowledgeId = null
   void loadKnowledge()
@@ -225,6 +262,15 @@ function onSubjectGradeChange(): void {
 
 function onFormPatch(partial: Partial<AddForm>): void {
   Object.assign(form, partial)
+}
+
+function onAddChip(chip: string): void {
+  if (form.knowledgePoints.includes(chip)) return
+  form.knowledgePoints = [...form.knowledgePoints, chip]
+}
+
+function onRemoveChip(index: number): void {
+  form.knowledgePoints = form.knowledgePoints.filter((_, i) => i !== index)
 }
 
 function textToOptions(): unknown {
@@ -306,20 +352,28 @@ async function save(): Promise<void> {
     subjectId: form.subjectId,
     grade: form.grade,
     knowledgeId: form.knowledgeId,
+    knowledgePoints: form.knowledgePoints,
     type: form.type,
     difficulty: form.difficulty,
     stem,
     options: textToOptions(),
     answer,
     solution: form.solution.trim() || null,
-    source: form.source.trim() || null
+    source: form.source.trim() || null,
+    existingQuestionId: form.existingQuestionId,
+    media: props.draft?.media ?? null
   }
 
   saving.value = true
   try {
-    await wrongApi.add(input)
+    const result = await wrongApi.add(input)
     if (!props.embedded) visible.value = false
-    toast.add({ severity: 'success', summary: t.common.status.success, detail: t.wrongbook.addSuccess, life: 2200 })
+    toast.add({
+      severity: 'success',
+      summary: t.common.status.success,
+      detail: result.linked ? t.wrongbook.linkedSuccess : t.wrongbook.createdSuccess,
+      life: 2200
+    })
     emit('saved')
   } catch (error) {
     fail(messageOf(error))

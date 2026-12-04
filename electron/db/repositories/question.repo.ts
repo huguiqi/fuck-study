@@ -7,6 +7,7 @@ import {
   type QuestionMediaKind
 } from '../question-media'
 import { CUSTOM_QUESTION_ID_BASE } from '../../../shared/constants'
+import { fingerprintMaterial } from '../../../shared/fingerprint'
 import {
   DEFAULT_FIGURE_ALIGN,
   DEFAULT_FIGURE_SCALE,
@@ -16,12 +17,14 @@ import {
   type FigureAlign,
   type FigureSource
 } from '../../../shared/figure-scale'
+import { mergeEmptyMediaAssets, type QuestionMediaAssets } from '../../../shared/question-media'
 import type {
   NewQuestion,
   Question,
   QuestionFilter,
   QuestionPage,
-  QuestionType
+  QuestionType,
+  WrongBookDuplicateHit
 } from '../../../shared/types'
 
 export interface QuestionRow {
@@ -132,6 +135,130 @@ function syncQuestionKnowledge(questionId: number, knowledgeIds: number[]): void
   knowledgeIds.forEach((knowledgeId, index) => {
     insert.run(questionId, knowledgeId, index)
   })
+}
+
+/** SP-18 API：写入/替换 question_knowledge（错题归档等多 KP 入口） */
+export function syncQuestionKnowledgeIds(questionId: number, knowledgeIds: number[]): void {
+  const unique: number[] = []
+  const seen = new Set<number>()
+  for (const id of knowledgeIds) {
+    if (!Number.isInteger(id) || id <= 0 || seen.has(id)) continue
+    seen.add(id)
+    unique.push(id)
+  }
+  syncQuestionKnowledge(questionId, unique)
+  const primary = unique[0] ?? null
+  if (primary != null) {
+    getDb()
+      .prepare(
+        `UPDATE bank.question SET knowledge_id = COALESCE(knowledge_id, ?),
+         updated_at = datetime('now','localtime') WHERE id = ?`
+      )
+      .run(primary, questionId)
+  }
+}
+
+/** link 已有题：合并知识点（保留已有顺序，追加新 id），走 SP-18 question_knowledge */
+export function mergeQuestionKnowledgeIds(questionId: number, incomingIds: number[]): number[] {
+  const existing = loadKnowledgeIds(questionId).ids
+  const merged = [...existing]
+  const seen = new Set(existing)
+  for (const id of incomingIds) {
+    if (!Number.isInteger(id) || id <= 0 || seen.has(id)) continue
+    seen.add(id)
+    merged.push(id)
+  }
+  syncQuestionKnowledgeIds(questionId, merged)
+  return merged
+}
+
+function isBlankMedia(value: unknown): boolean {
+  if (value === undefined || value === null) return true
+  if (typeof value === 'string') return value.trim().length === 0
+  return false
+}
+
+/**
+ * link 时空资产补全（大纲 §6.4）：已有不覆盖；空列才写入。
+ * 复用 SP-18 writeQuestionMedia，不重复 migration。
+ */
+export function fillEmptyQuestionMediaOnLink(
+  questionId: number,
+  incoming: QuestionMediaAssets | null | undefined
+): void {
+  if (!incoming) return
+  const existingSnap = readExistingFigureColumns(questionId)
+  const existing: QuestionMediaAssets = {
+    originalImage: resolveMediaField(questionId, existingSnap.original_image),
+    hasFigure: Boolean(existingSnap.has_figure),
+    figureSvg: resolveMediaField(questionId, existingSnap.figure_svg),
+    figureImage: resolveMediaField(questionId, existingSnap.figure_image),
+    figureUploadImage: resolveMediaField(questionId, existingSnap.figure_upload_image),
+    figureSource: existingSnap.figure_source,
+    figureScale: existingSnap.figure_scale,
+    figureAlign: existingSnap.figure_align,
+    analysisFigureSvg: resolveMediaField(questionId, existingSnap.analysis_figure_svg)
+  }
+  const merged = mergeEmptyMediaAssets(existing, incoming)
+
+  const nextOriginal = isBlankMedia(existing.originalImage)
+    ? writeQuestionMedia(questionId, 'original_image', merged.originalImage)
+    : existingSnap.original_image
+  const nextFigureSvg = isBlankMedia(existing.figureSvg)
+    ? writeQuestionMedia(questionId, 'figure_svg', merged.figureSvg)
+    : existingSnap.figure_svg
+  const nextFigureImage = isBlankMedia(existing.figureImage)
+    ? writeQuestionMedia(questionId, 'figure_image', merged.figureImage)
+    : existingSnap.figure_image
+  const nextFigureUpload = isBlankMedia(existing.figureUploadImage)
+    ? writeQuestionMedia(questionId, 'figure_upload_image', merged.figureUploadImage)
+    : existingSnap.figure_upload_image
+  const nextAnalysis = isBlankMedia(existing.analysisFigureSvg)
+    ? writeQuestionMedia(questionId, 'analysis_figure_svg', merged.analysisFigureSvg)
+    : existingSnap.analysis_figure_svg
+
+  const hasFigure =
+    Boolean(existing.hasFigure) ||
+    Boolean(nextFigureSvg) ||
+    Boolean(nextFigureImage) ||
+    Boolean(nextFigureUpload) ||
+    merged.hasFigure === true
+
+  const figureSource = isBlankMedia(existing.figureSource)
+    ? normalizeFigureSource(merged.figureSource ?? existingSnap.figure_source, {
+        svg: nextFigureSvg,
+        image: nextFigureImage,
+        upload: nextFigureUpload
+      })
+    : existingSnap.figure_source
+  const figureScale =
+    existing.figureScale == null
+      ? normalizeFigureScale(merged.figureScale ?? existingSnap.figure_scale)
+      : existingSnap.figure_scale
+  const figureAlign = isBlankMedia(existing.figureAlign)
+    ? normalizeFigureAlign(merged.figureAlign ?? existingSnap.figure_align)
+    : existingSnap.figure_align
+
+  getDb()
+    .prepare(
+      `UPDATE bank.question SET
+         original_image = ?, has_figure = ?, figure_svg = ?, figure_image = ?,
+         figure_upload_image = ?, figure_source = ?, figure_scale = ?, figure_align = ?,
+         analysis_figure_svg = ?, updated_at = datetime('now','localtime')
+       WHERE id = ?`
+    )
+    .run(
+      nextOriginal,
+      hasFigure ? 1 : 0,
+      nextFigureSvg,
+      nextFigureImage,
+      nextFigureUpload,
+      figureSource,
+      figureScale,
+      figureAlign,
+      nextAnalysis,
+      questionId
+    )
 }
 
 type FigureColumnSnapshot = {
@@ -307,10 +434,88 @@ export function fingerprintOf(input: {
   stem: string
   options?: unknown
 }): string {
-  const optionsKey = input.options === undefined ? '' : JSON.stringify(input.options)
-  return createHash('sha1')
-    .update(`${input.subjectId}|${input.grade}|${input.type}|${input.stem.trim()}|${optionsKey}`)
-    .digest('hex')
+  return createHash('sha1').update(fingerprintMaterial(input)).digest('hex')
+}
+
+export function findQuestionIdByFingerprint(fingerprint: string): number | null {
+  const row = getDb()
+    .prepare('SELECT id FROM bank.question WHERE fingerprint = ?')
+    .get(fingerprint) as { id: number } | undefined
+  return row?.id ?? null
+}
+
+export function findDuplicateQuestion(input: {
+  subjectId: number
+  grade: number
+  type: string
+  stem: string
+  options?: unknown
+}): WrongBookDuplicateHit | null {
+  const fingerprint = fingerprintOf(input)
+  const row = getDb()
+    .prepare(
+      `SELECT q.id, q.stem, q.subject_id, q.grade, q.type, q.knowledge_id, q.source,
+              k.name AS knowledge_name
+       FROM bank.question q
+       LEFT JOIN bank.knowledge_point k ON k.id = q.knowledge_id
+       WHERE q.fingerprint = ?`
+    )
+    .get(fingerprint) as
+    | {
+        id: number
+        stem: string
+        subject_id: number
+        grade: number
+        type: string
+        knowledge_id: number | null
+        source: string | null
+        knowledge_name: string | null
+      }
+    | undefined
+  if (!row) return null
+  return {
+    questionId: row.id,
+    stem: row.stem,
+    subjectId: row.subject_id,
+    grade: row.grade,
+    type: row.type as QuestionType,
+    knowledgeId: row.knowledge_id,
+    knowledgeName: row.knowledge_name,
+    source: row.source
+  }
+}
+
+/**
+ * link-or-insert：指纹命中则返回已有题；否则 create。
+ * UNIQUE 竞态时回查 fingerprint。
+ */
+export function linkOrInsertQuestion(input: NewQuestion): { question: Question; linked: boolean } {
+  const fingerprint = fingerprintOf({
+    subjectId: input.subjectId,
+    grade: input.grade,
+    type: input.type,
+    stem: input.stem,
+    options: input.options ?? undefined
+  })
+  const existingId = findQuestionIdByFingerprint(fingerprint)
+  if (existingId) {
+    const question = getQuestion(existingId)
+    if (question) return { question, linked: true }
+  }
+
+  try {
+    return { question: createQuestion(input), linked: false }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : ''
+    if (message.includes('UNIQUE')) {
+      const again = findQuestionIdByFingerprint(fingerprint)
+      if (again) {
+        const question = getQuestion(again)
+        if (question) return { question, linked: true }
+      }
+    }
+    throw error
+  }
 }
 
 function buildWhere(filter: QuestionFilter): { sql: string; params: unknown[] } {
