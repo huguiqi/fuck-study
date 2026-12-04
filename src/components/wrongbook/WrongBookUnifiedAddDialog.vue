@@ -202,7 +202,7 @@
           accept=".json,.csv,.md,.markdown,.xlsx,.docx,application/json,text/csv,text/markdown,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
           class="file-input"
           @change="onImportFileChange"
->
+        >
 
         <div v-if="importPreviewing" class="loading muted">
           <i class="pi pi-spin pi-spinner" /> {{ t.common.status.loading }}

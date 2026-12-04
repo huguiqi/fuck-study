@@ -77,9 +77,10 @@ const COLUMN_ALIAS_MAP: Record<string, ColumnField> = {
 
 function normalizeColumnName(raw: string): string {
   let s = raw.trim().toLowerCase()
-  s = s.replace(/[　]/g, '')
+  // Strip fullwidth space (U+3000) then collapse remaining whitespace.
+  s = s.replace(/[\u3000]/g, '')
   s = s.replace(/[\uFF01-\uFF5E]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
-  return s.replace(/[\s　]+/g, '')
+  return s.replace(/[\s\u3000]+/g, '')
 }
 
 function matchOptionColumn(normalized: string): number | null {
