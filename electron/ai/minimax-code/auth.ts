@@ -85,7 +85,7 @@ async function refreshAccount(site: MiniMaxCodeSite): Promise<string> {
         (state) => (state.account ? { ...state, account: { ...state.account, invalid: true } } : state),
         site
       )
-      throw new Error('AI_AUTH_ERROR: MiniMax Code login expired')
+      throw new Error('AI_AUTH_ERROR: MiniMax Code login expired', { cause: error })
     }
     throw error
   }

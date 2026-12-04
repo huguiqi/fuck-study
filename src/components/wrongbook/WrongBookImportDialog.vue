@@ -13,7 +13,7 @@
       <label class="field">
         <span>{{ t.wrongbook.importDefaultSubject }}</span>
         <Select
-          v-model="defaultSubjectId"
+          v-model="selectedSubjectId"
           :options="subjectOptions"
           option-label="label"
           option-value="value"
@@ -24,7 +24,7 @@
       <label class="field">
         <span>{{ t.wrongbook.importDefaultGrade }}</span>
         <Select
-          v-model="defaultGrade"
+          v-model="selectedGrade"
           :options="gradeOptions"
           option-label="label"
           option-value="value"
@@ -149,8 +149,8 @@ const fileName = ref('')
 const raw = ref('')
 const preview = ref<WrongBookImportPreview | null>(null)
 const result = ref<WrongBookImportResult | null>(null)
-const defaultSubjectId = ref(0)
-const defaultGrade = ref(1)
+const selectedSubjectId = ref(0)
+const selectedGrade = ref(1)
 
 const subjectOptions = computed(() => [
   { label: t.wrongbook.allSubjects, value: 0 },
@@ -161,8 +161,8 @@ const gradeOptions = [1, 2, 3, 4, 5, 6].map((value) => ({ label: GRADE_LABEL(val
 watch(visible, (open) => {
   if (!open) return
   reselect()
-  defaultSubjectId.value = props.defaultSubjectId || props.subjects[0]?.id || 0
-  defaultGrade.value = props.defaultGrade ?? 1
+  selectedSubjectId.value = props.defaultSubjectId || props.subjects[0]?.id || 0
+  selectedGrade.value = props.defaultGrade ?? 1
 })
 
 function cell(value: unknown): string {
@@ -221,7 +221,7 @@ function onDrop(event: DragEvent): void {
 
 async function confirmImport(): Promise<void> {
   if (!raw.value || !props.userId) return
-  if (!defaultSubjectId.value) {
+  if (!selectedSubjectId.value) {
     const missingSubject = preview.value?.preview.some((row) => !String(row.subject ?? '').trim())
     if (missingSubject) {
       toast.add({
@@ -240,8 +240,8 @@ async function confirmImport(): Promise<void> {
       userId: props.userId,
       raw: raw.value,
       fileName: fileName.value || 'import.json',
-      defaultSubjectId: defaultSubjectId.value || undefined,
-      defaultGrade: defaultGrade.value
+      defaultSubjectId: selectedSubjectId.value || undefined,
+      defaultGrade: selectedGrade.value
     })
     toast.add({
       severity: 'success',

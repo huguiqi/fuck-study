@@ -141,7 +141,7 @@ export function resolveVendorConfig(
   provider: VendorProviderId,
   overrides?: { apiKey?: string; baseUrl?: string; model?: string }
 ): { apiKey: string; baseUrl: string; model: string } {
-  const preset = VENDOR_PRESETS[provider]
+  const preset: VendorPreset = VENDOR_PRESETS[provider]
   return {
     apiKey: overrides?.apiKey || preset.defaultApiKey || '',
     baseUrl: overrides?.baseUrl || preset.baseUrl,

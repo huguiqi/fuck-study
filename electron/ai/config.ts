@@ -122,7 +122,13 @@ export function aiStatus(): {
       hint: `P2 主进程当前通过 OpenAI 兼容 Chat Completions 调用；请改用 AI_PROVIDER=minimax（或 glm/qwen/openai/ollama 等）并配置对应 *_API_KEY`
     }
   }
-  if (!isVendorProvider(cfg.provider) && cfg.provider !== 'openai' && cfg.provider !== 'azure') {
+  const isMiniMaxCode = cfg.provider === 'minimax-code' || cfg.provider === 'minimax-code-global'
+  if (
+    !isVendorProvider(cfg.provider) &&
+    cfg.provider !== 'openai' &&
+    cfg.provider !== 'azure' &&
+    !isMiniMaxCode
+  ) {
     return {
       configured: false,
       provider: cfg.provider,
@@ -132,7 +138,7 @@ export function aiStatus(): {
     }
   }
   if (!cfg.configured) {
-    if (cfg.provider === 'minimax-code' || cfg.provider === 'minimax-code-global') {
+    if (isMiniMaxCode) {
       return {
         configured: false,
         provider: cfg.provider,

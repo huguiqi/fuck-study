@@ -91,7 +91,7 @@ async function completeMiniMaxCode(
       return text
     } catch (error) {
       if (error instanceof Error && error.name === 'AbortError') {
-        throw new Error('AI_TIMEOUT_ERROR: 识别超时')
+        throw new Error('AI_TIMEOUT_ERROR: 识别超时', { cause: error })
       }
       throw error
     } finally {
@@ -176,7 +176,7 @@ async function completeOpenAiCompatible(
     throw new Error('AI_PROVIDER_ERROR: 空响应')
   } catch (error) {
     if (error instanceof Error && error.name === 'AbortError') {
-      throw new Error('AI_TIMEOUT_ERROR: 识别超时')
+      throw new Error('AI_TIMEOUT_ERROR: 识别超时', { cause: error })
     }
     throw error
   } finally {
