@@ -166,6 +166,64 @@ function migrateUserColumns(target: Database.Database): void {
   target.exec('CREATE INDEX IF NOT EXISTS idx_print_template_user ON print_template(user_id)')
 }
 
+function bankTableColumns(target: Database.Database, table: string): Set<string> {
+  return new Set(
+    (target.prepare(`PRAGMA bank.table_info(${table})`).all() as { name: string }[]).map(
+      (row) => row.name
+    )
+  )
+}
+
+/** SP-18：题库 question 图字段 + 多知识点关联表（已有库增量 ALTER） */
+function migrateBankQuestionMedia(target: Database.Database): void {
+  if (!hasTable(target, 'question') && !bankHasTable(target, 'question')) return
+
+  const columns = bankTableColumns(target, 'question')
+  const addColumn = (name: string, ddl: string): void => {
+    if (columns.has(name)) return
+    target.exec(`ALTER TABLE bank.question ADD COLUMN ${ddl}`)
+    columns.add(name)
+  }
+
+  addColumn('original_image', 'original_image TEXT')
+  addColumn('has_figure', 'has_figure INTEGER NOT NULL DEFAULT 0')
+  addColumn('figure_svg', 'figure_svg TEXT')
+  addColumn('figure_image', 'figure_image TEXT')
+  addColumn('figure_upload_image', 'figure_upload_image TEXT')
+  addColumn('figure_source', "figure_source TEXT NOT NULL DEFAULT 'svg'")
+  addColumn('figure_scale', 'figure_scale INTEGER NOT NULL DEFAULT 100')
+  addColumn('figure_align', "figure_align TEXT NOT NULL DEFAULT 'center'")
+  addColumn('analysis_figure_svg', 'analysis_figure_svg TEXT')
+
+  target.exec(`
+    CREATE TABLE IF NOT EXISTS bank.question_knowledge (
+      question_id  INTEGER NOT NULL,
+      knowledge_id INTEGER NOT NULL,
+      sort         INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (question_id, knowledge_id)
+    )
+  `)
+  target.exec(
+    'CREATE INDEX IF NOT EXISTS idx_qk_knowledge ON bank.question_knowledge(knowledge_id)'
+  )
+  target.exec(
+    'CREATE INDEX IF NOT EXISTS idx_qk_question ON bank.question_knowledge(question_id)'
+  )
+
+  // 兼容：把既有 knowledge_id 补进关联表（sort=0 视为主/首个）
+  target.exec(`
+    INSERT OR IGNORE INTO bank.question_knowledge(question_id, knowledge_id, sort)
+    SELECT id, knowledge_id, 0 FROM bank.question WHERE knowledge_id IS NOT NULL
+  `)
+}
+
+function bankHasTable(target: Database.Database, name: string): boolean {
+  const row = target
+    .prepare("SELECT name FROM bank.sqlite_master WHERE type = 'table' AND name = ?")
+    .get(name) as { name: string } | undefined
+  return Boolean(row)
+}
+
 export function initDb(): Database.Database {
   const userFile = getUserDbPath()
   migratePracticePapers(join(app.getPath('userData'), 'bank.db'), userFile)
@@ -181,6 +239,7 @@ export function initDb(): Database.Database {
   // 附加库建表时，未限定的外键父表名会被解析到 main，临时关闭外键校验
   db.pragma('foreign_keys = OFF')
   db.exec(prefixBankSchema(BANK_SCHEMA))
+  migrateBankQuestionMedia(db)
   db.pragma('foreign_keys = ON')
 
   migrateLegacy(db)

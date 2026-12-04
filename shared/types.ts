@@ -1,3 +1,5 @@
+import type { FigureAlign, FigureSource } from './figure-scale'
+
 export type Stage = 'primary' | 'junior' | 'senior'
 
 export type QuestionType =
@@ -49,13 +51,20 @@ export type QuestionAnswer =
   | string[]
   | Record<string, unknown>
 
+export type { FigureAlign, FigureSource } from './figure-scale'
+
 export interface Question {
+
   id: number
   subjectId: number
   stage: Stage
   grade: number
+  /** 主/首个知识点（兼容旧逻辑） */
   knowledgeId: number | null
   knowledgeName?: string | null
+  /** 全部知识点 id（含主 KP；有关联表时优先） */
+  knowledgeIds?: number[]
+  knowledgeNames?: string[]
   type: QuestionType
   difficulty: number
   stem: string
@@ -64,6 +73,17 @@ export interface Question {
   solution: string | null
   score: number
   source: string | null
+  /** 整题原图：data URL 或可渲染内容 */
+  originalImage?: string | null
+  hasFigure?: boolean
+  figureSvg?: string | null
+  figureImage?: string | null
+  figureUploadImage?: string | null
+  figureSource?: FigureSource
+  figureScale?: number
+  figureAlign?: FigureAlign
+  /** 解析区辅助 SVG；不得替代题干配图层 */
+  analysisFigureSvg?: string | null
 }
 
 export interface CharacterSummary {
@@ -142,7 +162,10 @@ export interface QuestionPage {
 export interface NewQuestion {
   subjectId: number
   grade: number
+  /** 主/首个知识点；若同时传 knowledgeIds，以 knowledgeIds[0] 为准 */
   knowledgeId?: number | null
+  /** 全部知识点；写入关联表，首个同步到 knowledge_id */
+  knowledgeIds?: number[]
   type: QuestionType
   difficulty: number
   stem: string
@@ -151,6 +174,15 @@ export interface NewQuestion {
   solution?: string | null
   score?: number
   source?: string | null
+  originalImage?: string | null
+  hasFigure?: boolean
+  figureSvg?: string | null
+  figureImage?: string | null
+  figureUploadImage?: string | null
+  figureSource?: FigureSource
+  figureScale?: number
+  figureAlign?: FigureAlign
+  analysisFigureSvg?: string | null
 }
 
 export type PaperType = 'practice' | 'exam'

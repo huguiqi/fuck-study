@@ -19,6 +19,7 @@ import {
 import {
   createQuestion,
   deleteQuestion,
+  getQuestionMediaColumn,
   pageQuestions,
   typeStats,
   updateQuestion
@@ -134,6 +135,7 @@ import {
   printTokenSchema,
   questionFilterSchema,
   questionInputSchema,
+  questionMediaSchema,
   userCreateSchema,
   userUpdateSchema,
   verifyPinSchema,
@@ -296,6 +298,15 @@ export function registerIpcHandlers(): void {
   })
 
   handle(IPC.questionTypeStats, (payload) => typeStats(validate(questionFilterSchema, payload)))
+
+  handle(IPC.questionMedia, (payload) => {
+    const input = validate(questionMediaSchema, payload)
+    return {
+      questionId: input.questionId,
+      kind: input.kind,
+      dataUrl: getQuestionMediaColumn(input.questionId, input.kind)
+    }
+  })
 
   handle(IPC.practiceCreate, (payload) =>
     createPracticeSession(validate(practiceConfigSchema, payload) as PracticeConfig)

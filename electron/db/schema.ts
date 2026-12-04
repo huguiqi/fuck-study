@@ -28,27 +28,46 @@ CREATE TABLE IF NOT EXISTS knowledge_point (
 CREATE INDEX IF NOT EXISTS idx_kp_subject ON knowledge_point(subject_id, grade);
 
 CREATE TABLE IF NOT EXISTS question (
-  id           INTEGER PRIMARY KEY AUTOINCREMENT,
-  subject_id   INTEGER NOT NULL REFERENCES subject(id),
-  stage        TEXT NOT NULL,
-  grade        INTEGER NOT NULL,
-  knowledge_id INTEGER REFERENCES knowledge_point(id),
-  type         TEXT NOT NULL,
-  difficulty   INTEGER NOT NULL DEFAULT 2,
-  stem         TEXT NOT NULL,
-  options      TEXT,
-  answer       TEXT NOT NULL,
-  solution     TEXT,
-  score        REAL NOT NULL DEFAULT 2,
-  source       TEXT,
-  fingerprint  TEXT NOT NULL,
-  created_at   TEXT NOT NULL DEFAULT (datetime('now','localtime')),
-  updated_at   TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+  id                   INTEGER PRIMARY KEY AUTOINCREMENT,
+  subject_id           INTEGER NOT NULL REFERENCES subject(id),
+  stage                TEXT NOT NULL,
+  grade                INTEGER NOT NULL,
+  knowledge_id         INTEGER REFERENCES knowledge_point(id),
+  type                 TEXT NOT NULL,
+  difficulty           INTEGER NOT NULL DEFAULT 2,
+  stem                 TEXT NOT NULL,
+  options              TEXT,
+  answer               TEXT NOT NULL,
+  solution             TEXT,
+  score                REAL NOT NULL DEFAULT 2,
+  source               TEXT,
+  fingerprint          TEXT NOT NULL,
+  original_image       TEXT,
+  has_figure           INTEGER NOT NULL DEFAULT 0,
+  figure_svg           TEXT,
+  figure_image         TEXT,
+  figure_upload_image  TEXT,
+  figure_source        TEXT NOT NULL DEFAULT 'svg',
+  figure_scale         INTEGER NOT NULL DEFAULT 100,
+  figure_align         TEXT NOT NULL DEFAULT 'center',
+  analysis_figure_svg  TEXT,
+  created_at           TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+  updated_at           TEXT NOT NULL DEFAULT (datetime('now','localtime'))
 );
 CREATE INDEX IF NOT EXISTS idx_question_lookup ON question(stage, grade, subject_id, type, difficulty);
 CREATE INDEX IF NOT EXISTS idx_question_filter ON question(subject_id, grade, type, difficulty);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_question_fingerprint ON question(fingerprint);
 CREATE INDEX IF NOT EXISTS idx_question_knowledge ON question(knowledge_id);
+
+-- 多知识点：knowledge_id 仍为主/首个（兼容旧逻辑）；全量挂在关联表
+CREATE TABLE IF NOT EXISTS question_knowledge (
+  question_id  INTEGER NOT NULL REFERENCES question(id) ON DELETE CASCADE,
+  knowledge_id INTEGER NOT NULL REFERENCES knowledge_point(id),
+  sort         INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (question_id, knowledge_id)
+);
+CREATE INDEX IF NOT EXISTS idx_qk_knowledge ON question_knowledge(knowledge_id);
+CREATE INDEX IF NOT EXISTS idx_qk_question ON question_knowledge(question_id);
 
 CREATE TABLE IF NOT EXISTS paper (
   id          INTEGER PRIMARY KEY AUTOINCREMENT,
