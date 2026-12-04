@@ -1,7 +1,8 @@
 import { getDb } from './connection'
 import { createQuestion, fingerprintOf } from './repositories/question.repo'
 import { markWrong } from './repositories/session.shared'
-import { parseWrongImportJson, type WrongImportDraft } from '../../shared/wrong-question-format'
+import { parseWrongImport } from '../../shared/wrong-import-parse'
+import type { WrongImportDraft, WrongImportFormatHint } from '../../shared/wrong-question-format'
 import type { QuestionAnswer, QuestionType, WrongBookImportPreview, WrongBookImportResult } from '../../shared/types'
 
 const TYPE_ALIASES: Record<string, QuestionType> = {
@@ -147,9 +148,10 @@ function previewRow(draft: WrongImportDraft): Record<string, unknown> {
 
 export function previewWrongImport(
   raw: string,
-  _fileName: string
+  fileName: string,
+  format?: WrongImportFormatHint | null
 ): WrongBookImportPreview {
-  const parsed = parseWrongImportJson(raw)
+  const parsed = parseWrongImport(raw, { fileName, format })
   const preview = parsed.questions.slice(0, 5).map(previewRow)
   return {
     kind: 'wrong-questions',
@@ -167,8 +169,12 @@ export function commitWrongImport(input: {
   fileName: string
   defaultSubjectId?: number
   defaultGrade?: number
+  format?: WrongImportFormatHint | null
 }): WrongBookImportResult {
-  const parsed = parseWrongImportJson(input.raw)
+  const parsed = parseWrongImport(input.raw, {
+    fileName: input.fileName,
+    format: input.format
+  })
   const db = getDb()
   const subjects = db
     .prepare("SELECT id, name FROM bank.subject WHERE stage = 'primary'")

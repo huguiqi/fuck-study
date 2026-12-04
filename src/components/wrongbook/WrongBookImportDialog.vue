@@ -69,7 +69,13 @@
         <p>{{ t.wrongbook.importChoose }}</p>
         <p class="muted small">{{ t.wrongbook.importDropHint }}</p>
       </div>
-      <input ref="fileInput" type="file" accept=".json,application/json" class="file-input" @change="onFileChange" />
+      <input
+        ref="fileInput"
+        type="file"
+        accept=".json,.csv,.md,.markdown,application/json,text/csv,text/markdown,text/plain"
+        class="file-input"
+        @change="onFileChange"
+      />
 
       <div v-if="previewing" class="loading muted">
         <i class="pi pi-spin pi-spinner" /> {{ t.common.status.loading }}
@@ -187,9 +193,24 @@ function reselect(): void {
   if (fileInput.value) fileInput.value.value = ''
 }
 
+function isSupportedImportFile(name: string): boolean {
+  const lower = name.toLowerCase()
+  return (
+    lower.endsWith('.json') ||
+    lower.endsWith('.csv') ||
+    lower.endsWith('.md') ||
+    lower.endsWith('.markdown')
+  )
+}
+
 async function loadFile(file: File): Promise<void> {
-  if (!file.name.toLowerCase().endsWith('.json')) {
-    toast.add({ severity: 'warn', summary: t.wrongbook.importJson, detail: t.wrongbook.importDropHint, life: 2800 })
+  if (!isSupportedImportFile(file.name)) {
+    toast.add({
+      severity: 'warn',
+      summary: t.wrongbook.importJson,
+      detail: t.wrongbook.importDropHint,
+      life: 2800
+    })
     return
   }
   previewing.value = true

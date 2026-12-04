@@ -382,7 +382,7 @@ export function registerIpcHandlers(): void {
 
   handle(IPC.wrongImportPreview, (payload) => {
     const input = validate(wrongImportPreviewSchema, payload)
-    return previewWrongImport(input.raw, input.fileName)
+    return previewWrongImport(input.raw, input.fileName, input.format)
   })
 
   handle(IPC.wrongImportCommit, (payload) => {

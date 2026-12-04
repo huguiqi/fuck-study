@@ -218,8 +218,8 @@ export const examApi = {
 export const wrongApi = {
   page: (filter: WrongBookFilter) => invoke<WrongBookPage>(IPC.wrongPage, filter),
   add: (input: WrongBookAddInput) => invoke<WrongBookItem>(IPC.wrongAdd, input),
-  importPreview: (raw: string, fileName: string) =>
-    invoke<WrongBookImportPreview>(IPC.wrongImportPreview, { raw, fileName }),
+  importPreview: (raw: string, fileName: string, format?: WrongBookImportInput['format']) =>
+    invoke<WrongBookImportPreview>(IPC.wrongImportPreview, { raw, fileName, format }),
   importCommit: (input: WrongBookImportInput) =>
     invoke<WrongBookImportResult>(IPC.wrongImportCommit, input),
   aiStatus: (userId?: number) =>

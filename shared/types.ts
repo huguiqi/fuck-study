@@ -403,9 +403,18 @@ export interface ImportResult {
   errors: string[]
 }
 
+export type WrongBookImportFormatHint = 'json' | 'csv' | 'md' | 'xlsx' | 'docx'
+
+export type WrongBookImportDetectedFormat =
+  | 'wrong-notebook-v1'
+  | 'questions-array'
+  | 'plain-array'
+  | 'csv'
+  | 'markdown'
+
 export interface WrongBookImportPreview {
   kind: 'wrong-questions'
-  format: 'wrong-notebook-v1' | 'questions-array' | 'plain-array'
+  format: WrongBookImportDetectedFormat
   total: number
   preview: Record<string, unknown>[]
   columns: string[]
@@ -428,6 +437,8 @@ export interface WrongBookImportInput {
   fileName: string
   defaultSubjectId?: number
   defaultGrade?: number
+  /** 可选；缺省按扩展名 / 内容嗅探。json 路径保持 wrong-notebook-questions v1 兼容 */
+  format?: WrongBookImportFormatHint
 }
 
 export interface ExamTemplate {
