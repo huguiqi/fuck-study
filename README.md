@@ -1,17 +1,11 @@
-<p align="center">
-  <img src="https://cdn.jsdelivr.net/gh/huguiqi/fuck-study@main/docs/images/banner.png" alt="发客刷题平台" width="100%" />
-</p>
+![发客刷题平台](https://cdn.jsdelivr.net/gh/huguiqi/fuck-study@main/docs/images/banner.png)
 
-<h1 align="center">发客刷题平台</h1>
+# 发客刷题平台
 
-<p align="center">
-  面向小学 1-6 年级的本地桌面学习平台<br />
-  语文 · 数学 · 英语　|　练习 · 考试 · 错题本 · 线下组卷 · 激励玩法
-</p>
+面向小学 1-6 年级的本地桌面学习平台  
+语文 · 数学 · 英语　|　练习 · 考试 · 错题本 · 线下组卷 · 激励玩法
 
-<p align="center">
-  Windows 10/11 ·macos 15+ ·  Electron 44 · Vue 3.5 · TypeScript · MIT
-</p>
+Windows 10/11 ·macos 15+ · Electron 44 · Vue 3.5 · TypeScript · MIT
 
 ## 项目简介
 
@@ -21,35 +15,43 @@
 
 - 多孩子本地账号，独立练习、考试、错题与统计
 - 语文 / 数学 / 英语日常练习与模拟考试
-- 错题自动收录与错题复习
+- 错题自动收录、统一「添加错题」与错题复习
 - 线下组卷与 PDF 打印（试卷、口算题卡、字帖、英语书写纸）
 - 汉字学习、英语听力、成长激励与玩法中心
-- 本地题库管理与 CSV/JSON 批量导入
+- 本地题库管理与多格式批量导入
+- 按账号配置 AI 能力（识题、解析、配图），默认 MiniMax
 
 ## 界面截图
 
-<p align="center">
-  <img src="https://cdn.jsdelivr.net/gh/huguiqi/fuck-study@main/docs/images/screens/19-two-column-pdf.png" alt="双栏试卷 PDF 预览" width="100%" />
-</p>
+![双栏试卷 PDF 预览](https://cdn.jsdelivr.net/gh/huguiqi/fuck-study@main/docs/images/screens/19-two-column-pdf.png)
 
-<p align="center"><sub>双栏试卷 PDF 预览 · 真实分页与打印效果</sub></p>
+双栏试卷 PDF 预览 · 真实分页与打印效果
 
 > 如果图片未显示，可直接浏览 [截图目录](https://github.com/huguiqi/fuck-study/tree/main/docs/images/screens)。
 
 ## 下载安装
 
-Windows 安装包见 [Releases](https://github.com/huguiqi/fuck-study/releases/latest)。
+安装包见 [Releases](https://github.com/huguiqi/fuck-study/releases/latest)。
 
-- 支持系统：Windows 10 / 11 x64
+- 支持系统：Windows 10 / 11 x64；macOS 15+（Apple Silicon，提供 `.dmg` / `.zip`）
+- Windows：下载 NSIS 安装包；
+- macOS：下载 `fak-study-*-arm64.dmg` 或对应 zip 后打开应用
 - 安装包已内置题库、英语发音库与本地识别模型
 - 首次启动为空白账号列表，请点击「新建账号」创建使用者
 - 默认主题：浅色 + 墨黑，可在右上角切换深浅色与强调色
+- macOS 首次打开若被拦截，可在「系统设置 → 隐私与安全性」中选择仍要打开
 
 ## 功能特性
 
 - **日常练习**：按学科、年级、题型、难度、知识点抽题，支持随机、错题优先、按知识点三种组卷方式。
 - **模拟考试**：内置 1-6 年级语文、数学、英语基础检测卷，限时作答、自动判分、逐题回顾。
 - **错题本**：答错自动收录，支持按学科/年级/掌握状态筛选、查看解析、标记已掌握、错题复仇（按学科组卷，答对可回补成长值）。
+- **添加错题**：错题本内统一入口，文件导入与 AI 识题同屏完成；支持 JSON / CSV / XLSX / DOCX / Markdown，以及剪贴板图片粘贴。
+- **AI 识题与解析**：题目图片走视觉大模型 OCR；录入前可先 AI 作答/解析并补全知识点，确认后再入库。题库新建与批量导入同样需要审核确认（答案与解析已齐全的批量条目可跳过 AI，仍需人工确认）。
+- **知识点标签**：一道题可挂多个知识点标签，录入与题库编辑时完整保留所选标签。
+- **题目配图**：支持题干原图与解析配图（analysisFigure）随题保存，图片跟题不跟账号。
+- **指纹去重**：添加错题时按内容指纹识别已有题库题，优先关联题库原题，减少重复录入。
+- **AI 服务设置**：每个本地账号可独立配置 AI 提供方与密钥，默认 MiniMax，并支持自动签到续期（按提供方能力）。
 - **线下组卷**：生成可打印试卷，支持 A4/A3/B4/8K、单双栏、答案页、答题卡、得分表、密封线、页码、卷首说明、作文格、竖式区、作图区、附加题、答案评分标准等版式。
 - **手动组卷**：空白卷编辑器，可从题库挑题或调用生成器，实时预览并直接打印/导出 PDF。
 - **文字练习**：生成田字格、米字格、回宫格和拼音田字格字帖，支持范字、描红与空格练习。
@@ -60,7 +62,7 @@ Windows 安装包见 [Releases](https://github.com/huguiqi/fuck-study/releases/l
 - **学习统计**：答题量、正确率、学习时长、学科分布、近 14 天趋势、练习与考试记录，以及成长曲线与学习日历。
 - **成长激励**：成长值账本与等级、连续学习天数、练习连击倍率、每日一题、6 项成就徽章，练习与考试结果页实时结算。
 - **玩法中心**：目标设定、闯关地图、限时挑战、家庭挑战赛、试卷作品集、接力答题 6 个玩法，全部基于现有题库与答题记录。
-- **题库管理**：本地题库检索、新增、编辑、删除，支持 CSV/JSON 批量导入。
+- **题库管理**：本地题库检索、新增、编辑、删除，支持 CSV/JSON 等批量导入，并可走 AI 解析审核流程。
 
 ## 成长与玩法
 
@@ -148,13 +150,13 @@ Windows 安装包见 [Releases](https://github.com/huguiqi/fuck-study/releases/l
 
 ### 环境要求
 
-- Windows 10 / 11
+- Windows 10 / 11，或 macOS 15+（Apple Silicon）
 - Node.js 22 及以上（开发环境使用 Node 24 / npm 11 验证）
 - npm 10 及以上
 
 ### 克隆与启动
 
-```powershell
+```bash
 git clone https://github.com/huguiqi/fuck-study.git
 cd fuck-study
 npm install
@@ -165,7 +167,7 @@ npm run dev
 
 ### 构建
 
-```powershell
+```bash
 # 编译主进程、preload 与渲染进程
 npm run build
 
@@ -174,9 +176,12 @@ npm run start
 
 # 生成 Windows 安装包，输出到 dist/
 npm run dist
+
+# 生成 macOS 安装包（dmg + zip，arm64），输出到 dist/
+npm run dist:mac
 ```
 
-`npm run dist` 会确保题库、英语发音库和本地识别模型齐全，再执行 electron-builder 打包。
+`npm run dist` / `npm run dist:mac` 会确保题库、英语发音库和本地识别模型齐全，再执行 electron-builder 打包。
 
 ### 常用脚本
 
@@ -187,6 +192,7 @@ npm run dist
 | `npm run start` | 预览生产构建（自动构建并启动） |
 | `npm run build` | 生产构建 |
 | `npm run dist` | 打包 Windows NSIS 安装包 |
+| `npm run dist:mac` | 打包 macOS dmg / zip（arm64） |
 | `npm run typecheck` | 前端 + 主进程类型检查 |
 | `npm run lint` | ESLint 检查 |
 | `npm run format` | 使用 Prettier 格式化代码 |
@@ -201,7 +207,7 @@ npm run dist
 - `build/bank.db`：随仓库提供的题库，约 74,000 题，覆盖 1-6 年级语文、数学、英语。
 - `build/audio/`：英语词表发音库，供离线听力使用。
 - `build/asr/`：本地英语识别模型，不在仓库中；首次运行 `npm run dev` 时自动下载（约 45MB）。
-- 用户数据保存在 `%APPDATA%\发客刷题平台`，包括用户、练习、考试、错题、模板与设置。仓库不包含任何用户数据。
+- 用户数据保存在本机应用数据目录（Windows：`%APPDATA%\发客刷题平台`；macOS：`~/Library/Application Support/发客刷题平台`），包括用户、练习、考试、错题、模板与设置。仓库不包含任何用户数据。
 
 ## 目录结构
 
@@ -235,10 +241,4 @@ npm run dist
 
 ## Star History
 
-<a href="https://star-history.com/#huguiqi/fuck-study&Date">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=huguiqi/fuck-study&type=Date&theme=dark" />
-    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=huguiqi/fuck-study&type=Date" />
-    <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=huguiqi/fuck-study&type=Date" width="100%" />
-  </picture>
-</a>
+![Star History Chart](https://api.star-history.com/svg?repos=huguiqi/fuck-study&type=Date)
