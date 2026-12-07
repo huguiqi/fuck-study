@@ -60,18 +60,19 @@
           :placeholder="t.admin.formDifficulty"
         />
       </label>
-      <label class="field field-full">
-        <span>{{ t.admin.formKnowledge }}</span>
-        <Select
-          v-model="form.knowledgeId"
-          :options="knowledgeOptions"
-          option-label="label"
-          option-value="id"
-          :placeholder="t.practice.choosePlaceholder"
+      <div class="field field-full">
+        <KnowledgePointsInput
+          v-model="form.knowledgePoints"
+          :options="knowledgeNameOptions"
           :disabled="!form.subjectId"
-          show-clear
+          :show-ai-button="true"
+          :ai-busy="suggesting"
+          :ai-disabled="!form.stem.trim() || !form.subjectId"
+          :ai-button-label="t.admin.aiSuggestTags"
+          :ai-busy-label="t.admin.aiSuggestTagsRunning"
+          @ai-suggest="suggestKnowledge"
         />
-      </label>
+      </div>
       <label class="field field-full">
         <span>{{ t.admin.formStem }}</span>
         <Textarea v-model="form.stem" rows="4" />
@@ -125,12 +126,14 @@ import Select from 'primevue/select'
 import Textarea from 'primevue/textarea'
 import { useToast } from 'primevue/usetoast'
 import BankAiReviewPanel from '@/components/admin/BankAiReviewPanel.vue'
+import KnowledgePointsInput from '@/components/knowledge/KnowledgePointsInput.vue'
 import {
   createFromGateDraft,
   prepareGateDraft
 } from '@/composables/useBankGateCreate'
-import { contentApi, questionApi } from '@/api'
+import { contentApi, questionApi, wrongApi } from '@/api'
 import { t } from '@/i18n'
+import { flattenKnowledgeNames } from '@/utils/knowledge-names'
 import { useAuthStore } from '@/stores/auth.store'
 import { ALL_TYPES, GRADE_LABEL } from '@shared/constants'
 import type { BankGateDraft } from '@shared/bank-ai-gate'
@@ -143,18 +146,13 @@ import type {
   Subject
 } from '@shared/types'
 
-interface KnowledgeOption {
-  id: number
-  label: string
-}
-
 interface QuestionForm {
   id: number | null
   subjectId: number | null
   grade: number
   type: QuestionType
   difficulty: number
-  knowledgeId: number | null
+  knowledgePoints: string[]
   stem: string
   optionsText: string
   answerText: string
@@ -179,6 +177,7 @@ const auth = useAuthStore()
 
 const saving = ref(false)
 const solving = ref(false)
+const suggesting = ref(false)
 const knowledgeTree = ref<KnowledgePoint[]>([])
 const gateDraft = ref<BankGateDraft | null>(null)
 const form = reactive<QuestionForm>(createEmptyForm())
@@ -194,7 +193,7 @@ const showOptions = computed(
   () => form.type === 'single' || form.type === 'multiple' || form.type === 'judge' || form.type === 'sorting'
 )
 
-const knowledgeOptions = computed(() => flattenKnowledge(knowledgeTree.value))
+const knowledgeNameOptions = computed(() => flattenKnowledgeNames(knowledgeTree.value))
 const isCreateGate = computed(() => !form.id)
 const dialogHeader = computed(() => {
   if (form.id) return t.admin.editQuestion
@@ -212,13 +211,6 @@ watch(visible, (value) => {
   void loadKnowledge()
 })
 
-function flattenKnowledge(list: KnowledgePoint[], depth = 0): KnowledgeOption[] {
-  return list.flatMap((item) => [
-    { id: item.id, label: `${'  '.repeat(depth)}${item.name}` },
-    ...(item.children ? flattenKnowledge(item.children, depth + 1) : [])
-  ])
-}
-
 function createEmptyForm(): QuestionForm {
   return {
     id: null,
@@ -226,7 +218,7 @@ function createEmptyForm(): QuestionForm {
     grade: props.defaultGrade ?? 1,
     type: 'single',
     difficulty: 2,
-    knowledgeId: null,
+    knowledgePoints: [],
     stem: '',
     optionsText: '',
     answerText: '',
@@ -236,13 +228,19 @@ function createEmptyForm(): QuestionForm {
 }
 
 function formFromQuestion(question: Question): QuestionForm {
+  const points =
+    question.knowledgeNames && question.knowledgeNames.length > 0
+      ? [...question.knowledgeNames]
+      : question.knowledgeName
+        ? [question.knowledgeName]
+        : []
   return {
     id: question.id,
     subjectId: question.subjectId,
     grade: question.grade,
     type: question.type,
     difficulty: question.difficulty,
-    knowledgeId: question.knowledgeId,
+    knowledgePoints: points,
     stem: question.stem,
     optionsText: optionsToText(question.options),
     answerText: answerToText(question),
@@ -272,8 +270,43 @@ async function loadKnowledge(): Promise<void> {
 }
 
 function onSubjectGradeChange(): void {
-  form.knowledgeId = null
+  form.knowledgePoints = []
   void loadKnowledge()
+}
+
+async function suggestKnowledge(): Promise<void> {
+  const stem = form.stem.trim()
+  if (!stem) {
+    fail(t.admin.aiSuggestTagsNeedStem)
+    return
+  }
+  suggesting.value = true
+  try {
+    const result = await wrongApi.suggestKnowledgeTags({
+      questionText: stem,
+      answerText: form.answerText.trim() || undefined,
+      analysis: form.solution.trim() || undefined,
+      subjectHint: subjectNameOf(form.subjectId),
+      grade: form.grade,
+      allowedTags: knowledgeNameOptions.value,
+      userId: auth.currentUser?.id
+    })
+    const points = (result.knowledgePoints ?? []).map((item) => item.trim()).filter(Boolean)
+    if (points.length === 0) {
+      fail(t.admin.aiSuggestTagsEmpty)
+      return
+    }
+    form.knowledgePoints = [...new Set(points)]
+    toast.add({
+      severity: 'success',
+      summary: t.admin.aiSuggestTagsSuccess,
+      life: 2200
+    })
+  } catch (error) {
+    fail(messageOf(error))
+  } finally {
+    suggesting.value = false
+  }
 }
 
 function optionsToText(options: unknown): string {
@@ -377,13 +410,6 @@ async function startCreateGate(): Promise<void> {
 
   solving.value = true
   try {
-    const seedPoints =
-      form.knowledgeId != null
-        ? knowledgeOptions.value
-            .filter((item) => item.id === form.knowledgeId)
-            .map((item) => item.label.trim())
-        : []
-
     gateDraft.value = await prepareGateDraft({
       stem,
       answerText: form.answerText,
@@ -393,7 +419,7 @@ async function startCreateGate(): Promise<void> {
       type: form.type,
       difficulty: form.difficulty,
       options: textToOptions(),
-      knowledgePoints: seedPoints,
+      knowledgePoints: [...form.knowledgePoints],
       source: '题库录入',
       userId: auth.currentUser?.id
     })
@@ -474,11 +500,13 @@ async function saveEdit(): Promise<void> {
   }
 
   const score = Number(form.score)
+  const knowledgePoints = form.knowledgePoints.map((item) => item.trim()).filter(Boolean)
   const input: NewQuestion = {
     subjectId: form.subjectId,
     grade: form.grade,
-    knowledgeId: form.knowledgeId,
-    knowledgeIds: form.knowledgeId != null ? [form.knowledgeId] : [],
+    knowledgeId: null,
+    knowledgeIds: [],
+    knowledgePoints,
     type: form.type,
     difficulty: form.difficulty,
     stem,

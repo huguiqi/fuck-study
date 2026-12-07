@@ -28,22 +28,19 @@
           </label>
         </div>
 
-        <label class="field">
+        <div class="field">
           <span class="field-label">
             {{ t.practice.knowledge }}
             <em class="optional">{{ t.practice.knowledgeHint }}</em>
           </span>
-          <MultiSelect
-            v-model="knowledgeIds"
-            :options="knowledgeOptions"
-            option-label="label"
-            option-value="value"
+          <KnowledgePointsInput
+            v-model="knowledgePoints"
+            :options="knowledgeNameOptions"
+            :show-label="false"
+            :hint="t.practice.knowledgeFilterHint"
             :placeholder="t.practice.choosePlaceholder"
-            :max-selected-labels="3"
-            :selection-limit="99"
-            filter
           />
-        </label>
+        </div>
 
         <div class="field">
           <span class="field-label">{{ t.practice.types }}</span>
@@ -163,20 +160,24 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import MultiSelect from 'primevue/multiselect'
 import Select from 'primevue/select'
 import SelectButton from 'primevue/selectbutton'
 import Toast from 'primevue/toast'
 import { useToast } from 'primevue/usetoast'
+import KnowledgePointsInput from '@/components/knowledge/KnowledgePointsInput.vue'
 import PracticeSummaryCard from '@/components/practice/PracticeSummaryCard.vue'
 import QuestionParamsDialog from '@/components/practice/QuestionParamsDialog.vue'
 import { contentApi, questionApi } from '@/api'
 import { useAuthStore } from '@/stores/auth.store'
 import { usePracticeStore } from '@/stores/practice.store'
 import { t } from '@/i18n'
+import {
+  flattenKnowledgeNames,
+  resolveKnowledgeNamesToIds
+} from '@/utils/knowledge-names'
 import { ALL_TYPES, STAGE_CONFIG } from '@shared/constants'
 import { QUESTION_PARAMS } from '@shared/question-params'
-import type { CustomPracticeConfig, QuestionType, Subject } from '@shared/types'
+import type { CustomPracticeConfig, KnowledgePoint, QuestionType, Subject } from '@shared/types'
 
 const router = useRouter()
 const route = useRoute()
@@ -198,8 +199,13 @@ const initialSubjectName = computed(() => {
 const subjects = ref<Subject[]>([])
 const subjectId = ref<number | null>(null)
 const grade = ref<number>(auth.currentUser?.grade ?? 1)
-const knowledgeOptions = ref<{ label: string; value: number }[]>([])
-const knowledgeIds = ref<number[]>([])
+const knowledgeTree = ref<KnowledgePoint[]>([])
+const knowledgeNameOptions = ref<string[]>([])
+const knowledgePoints = ref<string[]>([])
+const knowledgeIds = computed(() => {
+  const { ids } = resolveKnowledgeNamesToIds(knowledgePoints.value, knowledgeTree.value)
+  return ids
+})
 const types = ref<QuestionType[]>([...(TYPES_BY_SUBJECT[initialSubjectName.value] ?? ALL_TYPES)])
 const difficulty = ref<number>(0)
 const count = ref(10)
@@ -252,6 +258,7 @@ type StoredSetup = {
   mode: 'random' | 'wrong' | 'knowledge'
   types: QuestionType[]
   knowledgeIds: number[]
+  knowledgePoints?: string[]
   custom?: CustomPracticeConfig
 }
 
@@ -320,9 +327,14 @@ if (Array.isArray(storedSetup.types)) {
   if (restoredTypes.length > 0) types.value = restoredTypes
   else types.value = [...allowed]
 }
-if (Array.isArray(storedSetup.knowledgeIds)) {
-  knowledgeIds.value = storedSetup.knowledgeIds.filter((item) => Number.isInteger(item))
-}
+const pendingKnowledgeIds = Array.isArray(storedSetup.knowledgeIds)
+  ? storedSetup.knowledgeIds.filter((item) => Number.isInteger(item))
+  : []
+const pendingKnowledgePoints = Array.isArray((storedSetup as { knowledgePoints?: string[] }).knowledgePoints)
+  ? (storedSetup as { knowledgePoints?: string[] }).knowledgePoints!.filter(
+      (item) => typeof item === 'string' && item.trim()
+    )
+  : []
 
 const subjectName = computed(
   () => subjects.value.find((item) => item.id === subjectId.value)?.name ?? ''
@@ -405,23 +417,36 @@ async function loadSubjects(): Promise<void> {
 }
 
 async function loadKnowledge(): Promise<void> {
-  knowledgeOptions.value = []
+  knowledgeTree.value = []
+  knowledgeNameOptions.value = []
   if (!subjectId.value) {
-    knowledgeIds.value = []
+    knowledgePoints.value = []
     return
   }
   const tree = await contentApi.knowledge(subjectId.value, grade.value)
-  const flat: { label: string; value: number }[] = []
-  const walk = (nodes: typeof tree): void => {
-    for (const node of nodes) {
-      flat.push({ label: node.name, value: node.id })
-      if (node.children?.length) walk(node.children)
+  knowledgeTree.value = tree
+  knowledgeNameOptions.value = flattenKnowledgeNames(tree)
+  if (pendingKnowledgePoints.length > 0) {
+    knowledgePoints.value = [...pendingKnowledgePoints]
+    pendingKnowledgePoints.length = 0
+  } else if (pendingKnowledgeIds.length > 0) {
+    const idSet = new Set(pendingKnowledgeIds)
+    const names: string[] = []
+    const walk = (nodes: KnowledgePoint[]): void => {
+      for (const node of nodes) {
+        if (idSet.has(node.id) && node.name.trim()) names.push(node.name.trim())
+        if (node.children?.length) walk(node.children)
+      }
+    }
+    walk(tree)
+    knowledgePoints.value = names
+    pendingKnowledgeIds.length = 0
+  } else {
+    const { unknown } = resolveKnowledgeNamesToIds(knowledgePoints.value, tree)
+    if (unknown.length > 0) {
+      knowledgePoints.value = knowledgePoints.value.filter((name) => !unknown.includes(name))
     }
   }
-  walk(tree)
-  knowledgeOptions.value = flat
-  const validIds = new Set(flat.map((item) => item.value))
-  knowledgeIds.value = knowledgeIds.value.filter((id) => validIds.has(id))
 }
 
 let availabilityTimer: number | null = null
@@ -469,6 +494,15 @@ async function startPractice(): Promise<void> {
     notify(t.practice.requirement)
     return
   }
+  const resolved = resolveKnowledgeNamesToIds(knowledgePoints.value, knowledgeTree.value)
+  if (resolved.unknown.length > 0) {
+    toast.add({
+      severity: 'warn',
+      summary: t.admin.knowledgeUnknownFilter(resolved.unknown),
+      life: 3200
+    })
+    knowledgePoints.value = knowledgePoints.value.filter((name) => !resolved.unknown.includes(name))
+  }
   starting.value = true
   try {
     const session = await practiceStore.start({
@@ -479,7 +513,7 @@ async function startPractice(): Promise<void> {
       difficulties: difficulty.value ? [difficulty.value] : [],
       count: count.value,
       knowledgeIds:
-        !customConfig.value && practiceMode.value === 'knowledge' ? knowledgeIds.value : undefined,
+        !customConfig.value && practiceMode.value === 'knowledge' ? resolved.ids : undefined,
       mode: customConfig.value ? 'random' : practiceMode.value,
       custom: customConfig.value ?? undefined
     })
@@ -515,7 +549,7 @@ watch(subjectId, async () => {
 watch([types, difficulty], scheduleAvailability, { deep: true })
 
 watch(
-  [subjectId, grade, difficulty, count, practiceMode, types, knowledgeIds, customConfig],
+  [subjectId, grade, difficulty, count, practiceMode, types, knowledgePoints, customConfig],
   () => {
     const setup: StoredSetup = {
       userId: auth.currentUser?.id,
@@ -526,6 +560,7 @@ watch(
       mode: practiceMode.value,
       types: types.value,
       knowledgeIds: knowledgeIds.value,
+      knowledgePoints: knowledgePoints.value,
       custom: customConfig.value ?? undefined
     }
     localStorage.setItem(STORAGE_KEY, JSON.stringify(setup))

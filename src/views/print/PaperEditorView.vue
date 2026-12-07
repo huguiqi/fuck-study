@@ -114,20 +114,16 @@
                   @update:model-value="onBankScopeChange"
                 />
               </label>
-              <label class="field">
+              <div class="field">
                 <span>知识点</span>
-                <MultiSelect
-                  v-model="bankKnowledgeIds"
-                  :options="knowledgeOptions"
-                  option-label="label"
-                  option-value="value"
+                <KnowledgePointsInput
+                  v-model="bankKnowledgePoints"
+                  :options="knowledgeNameOptions"
+                  :show-label="false"
                   :placeholder="knowledgeLoading ? '加载中' : '不限'"
-                  :max-selected-labels="2"
-                  :selection-limit="99"
-                  size="small"
-                  filter
+                  hint="输入知识点后回车；未匹配库内名称的项会忽略"
                 />
-              </label>
+              </div>
             </div>
 
             <div class="field-block">
@@ -348,13 +344,17 @@ import { useRoute, useRouter } from 'vue-router'
 import Button from 'primevue/button'
 import Dialog from 'primevue/dialog'
 import Select from 'primevue/select'
-import MultiSelect from 'primevue/multiselect'
+import KnowledgePointsInput from '@/components/knowledge/KnowledgePointsInput.vue'
 import SelectButton from 'primevue/selectbutton'
 import InputText from 'primevue/inputtext'
 import InputNumber from 'primevue/inputnumber'
 import Checkbox from 'primevue/checkbox'
 import { contentApi, printApi, printTemplateApi, questionApi } from '@/api'
 import { useAuthStore } from '@/stores/auth.store'
+import {
+  flattenKnowledgeNames,
+  resolveKnowledgeNamesToIds
+} from '@/utils/knowledge-names'
 import { GRADE_LABEL, QUESTION_TYPE_LABELS, TYPES_BY_SUBJECT, ALL_TYPES } from '@shared/constants'
 import { QUESTION_PARAMS, defaultParams, type ParamField } from '@shared/question-params'
 import {
@@ -433,7 +433,7 @@ const bankSubjectId = ref(subjectId.value)
 const bankGrade = ref(grade.value)
 const bankTypes = ref<QuestionType[]>([])
 const bankDifficulty = ref(0)
-const bankKnowledgeIds = ref<number[]>([])
+const bankKnowledgePoints = ref<string[]>([])
 const bankKeyword = ref('')
 const bankItems = ref<Question[]>([])
 const bankTotal = ref(0)
@@ -444,7 +444,11 @@ const bankTypeOptions = ref<QuestionType[]>([])
 const knowledge = ref<KnowledgePoint[]>([])
 const knowledgeLoading = ref(false)
 const bankPageCount = computed<number>(() => Math.max(1, Math.ceil(bankTotal.value / BANK_PAGE_SIZE)))
-const knowledgeOptions = computed(() => flattenKnowledge(knowledge.value))
+const knowledgeNameOptions = computed(() => flattenKnowledgeNames(knowledge.value))
+const bankKnowledgeIds = computed(() => {
+  const { ids } = resolveKnowledgeNamesToIds(bankKnowledgePoints.value, knowledge.value)
+  return ids
+})
 
 // 生成器
 const genTypes = ref<QuestionType[]>(['single'])
@@ -470,16 +474,6 @@ const genAllSelected = computed<boolean>(
 let buildTimer: ReturnType<typeof setTimeout> | null = null
 let bankTimer: ReturnType<typeof setTimeout> | null = null
 let tempId = -1
-
-function flattenKnowledge(
-  nodes: KnowledgePoint[],
-  depth = 0
-): Array<{ label: string; value: number }> {
-  return nodes.flatMap((node) => [
-    { label: `${'　'.repeat(depth)}${node.name}`, value: node.id },
-    ...flattenKnowledge(node.children ?? [], depth + 1)
-  ])
-}
 
 function manualSource(): PrintSource | null {
   if (!subjectId.value) return null
@@ -586,7 +580,7 @@ async function loadSubjects(): Promise<void> {
 }
 
 async function loadKnowledge(): Promise<void> {
-  bankKnowledgeIds.value = []
+  bankKnowledgePoints.value = []
   if (!bankSubjectId.value) {
     knowledge.value = []
     return
@@ -972,7 +966,7 @@ watch(genTypes, (value) => {
 })
 
 watch(
-  [() => bankTypes.value.join(','), bankDifficulty, () => bankKnowledgeIds.value.join(',')],
+  [() => bankTypes.value.join(','), bankDifficulty, () => bankKnowledgePoints.value.join(',')],
   () => scheduleSearch()
 )
 

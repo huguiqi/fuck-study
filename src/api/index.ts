@@ -279,6 +279,18 @@ export const wrongApi = {
     defaultGrade?: number
     userId?: number
   }) => invoke<WrongBookAiDraft>(IPC.wrongAnalyzeText, input),
+  /** 仅识别知识点（AI 识别标签），不改答案/解析 */
+  suggestKnowledgeTags: (input: {
+    questionText: string
+    answerText?: string | null
+    analysis?: string | null
+    subjectHint?: string | null
+    gradeSemester?: string | null
+    grade?: number
+    allowedTags?: string[]
+    userId?: number
+  }) =>
+    invoke<{ knowledgePoints: string[] }>(IPC.wrongSuggestKnowledgeTags, input),
   /**
    * 校验页重新解答；可带回完整 knowledgePoints + 图字段。
    * IPC 缺失时回退 analyzeText，避免旧主进程直接炸。

@@ -48,6 +48,8 @@ export const IPC = {
   wrongAnalyzeText: 'wrong:analyzeText',
   /** 校验页「重新解答」：按校正后题干 reanswer（保留已有图字段） */
   wrongReanswer: 'wrong:reanswer',
+  /** 仅识别知识点（对齐 WN AI 识别标签 preview） */
+  wrongSuggestKnowledgeTags: 'wrong:suggestKnowledgeTags',
   wrongMinimaxCodeStatus: 'wrong:minimaxCodeStatus',
   wrongMinimaxCodeLoginStart: 'wrong:minimaxCodeLoginStart',
   wrongMinimaxCodeLoginPoll: 'wrong:minimaxCodeLoginPoll',

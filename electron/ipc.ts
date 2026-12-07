@@ -61,7 +61,8 @@ import {
   aiStatus,
   analyzeWrongImage,
   analyzeWrongText,
-  reanswerWrongQuestion
+  reanswerWrongQuestion,
+  suggestKnowledgeTags
 } from './ai/wrong-analyze'
 import {
   getUserAiProvider,
@@ -155,6 +156,7 @@ import {
   wrongAnalyzeImageSchema,
   wrongAnalyzeTextSchema,
   wrongReanswerSchema,
+  wrongSuggestKnowledgeTagsSchema,
   wrongAiStatusSchema,
   aiGetUserProviderSchema,
   aiSetUserProviderSchema,
@@ -452,6 +454,22 @@ export function registerIpcHandlers(): void {
   handle(IPC.wrongReanswer, (payload) => {
     const input = validate(wrongReanswerSchema, payload)
     return reanswerWrongQuestion(input)
+  })
+
+  handle(IPC.wrongSuggestKnowledgeTags, (payload) => {
+    const input = validate(wrongSuggestKnowledgeTagsSchema, payload)
+    const gradeSemester =
+      input.gradeSemester ??
+      (input.grade != null ? `${input.grade}年级` : null)
+    return suggestKnowledgeTags({
+      questionText: input.questionText,
+      answerText: input.answerText,
+      analysis: input.analysis,
+      subjectHint: input.subjectHint,
+      gradeSemester,
+      allowedTags: input.allowedTags,
+      userId: input.userId
+    })
   })
 
   handle(IPC.aiListProviders, () => listAiProviders())
