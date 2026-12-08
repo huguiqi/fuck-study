@@ -15,34 +15,37 @@
         @click="emit('aiSuggest')"
       />
     </div>
-    <div class="kp-box" @click="focusInput">
-      <span v-for="tag in model" :key="tag" class="kp-item">
-        {{ tag }}
-        <button type="button" class="kp-x" :aria-label="`remove ${tag}`" @click.stop="remove(tag)">
-          ×
-        </button>
-      </span>
-      <input
-        ref="inputRef"
-        v-model="query"
-        class="kp-input"
-        :placeholder="model.length ? '' : placeholderText"
-        :disabled="disabled"
-        @keydown="onKeydown"
-        @focus="open = true"
-        @blur="onBlur"
-      >
+    <div class="kp-field">
+      <div class="kp-box" @click="focusInput">
+        <span v-for="tag in model" :key="tag" class="kp-item">
+          {{ tag }}
+          <button type="button" class="kp-x" :aria-label="`remove ${tag}`" @click.stop="remove(tag)">
+            ×
+          </button>
+        </span>
+        <input
+          ref="inputRef"
+          v-model="query"
+          class="kp-input"
+          :placeholder="model.length ? '' : placeholderText"
+          :disabled="disabled"
+          @keydown="onKeydown"
+          @input="open = true"
+          @focus="open = true"
+          @blur="onBlur"
+        >
+      </div>
+      <ul v-if="open && suggestions.length" class="suggest">
+        <li
+          v-for="(item, index) in suggestions"
+          :key="item"
+          :class="{ active: index === active }"
+          @mousedown.prevent="add(item)"
+        >
+          {{ item }}
+        </li>
+      </ul>
     </div>
-    <ul v-if="open && suggestions.length" class="suggest">
-      <li
-        v-for="(item, index) in suggestions"
-        :key="item"
-        :class="{ active: index === active }"
-        @mousedown.prevent="add(item)"
-      >
-        {{ item }}
-      </li>
-    </ul>
     <p v-if="hintText" class="hint">{{ hintText }}</p>
   </div>
 </template>
@@ -160,7 +163,6 @@ function onBlur(): void {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  position: relative;
 }
 
 .kp-head {
@@ -177,6 +179,10 @@ function onBlur(): void {
 
 .ai-btn {
   flex-shrink: 0;
+}
+
+.kp-field {
+  position: relative;
 }
 
 .kp-box {
@@ -225,10 +231,10 @@ function onBlur(): void {
 
 .suggest {
   position: absolute;
-  z-index: 5;
+  z-index: 40;
   left: 0;
   right: 0;
-  top: calc(100% - 18px);
+  top: calc(100% + 4px);
   margin: 0;
   padding: 4px;
   list-style: none;
