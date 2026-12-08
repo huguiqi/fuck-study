@@ -77,7 +77,14 @@
         />
         <p class="reanswer-hint">{{ t.wrongbook.aiReanswerHint }}</p>
 
-        <KnowledgeChipsInput v-model="knowledgePoints" :options="knowledgeNameOptions" />
+        <KnowledgeChipsInput
+          v-model="knowledgePoints"
+          :options="knowledgeNameOptions"
+          :show-ai-button="true"
+          :ai-busy="suggestingTags"
+          :ai-disabled="!form.stem.trim()"
+          @ai-suggest="suggestTags"
+        />
 
         <label class="field">
           <span>{{ t.wrongbook.formAnswer }}</span>
@@ -179,6 +186,7 @@ const emit = defineEmits<{
 const toast = useToast()
 const saving = ref(false)
 const reanswering = ref(false)
+const suggestingTags = ref(false)
 const knowledgeTree = ref<KnowledgePoint[]>([])
 const knowledgePoints = ref<string[]>([])
 const liveDraft = ref<WrongBookAiDraft | null>(null)
@@ -346,6 +354,41 @@ function textToAnswer(): QuestionAnswer | null | undefined {
     return Number.isFinite(value) ? value : text
   }
   return { reference: text, keywords: [] }
+}
+
+async function suggestTags(): Promise<void> {
+  const stem = form.stem.trim()
+  if (!stem) {
+    fail(t.wrongbook.aiSuggestTagsNeedStem)
+    return
+  }
+  suggestingTags.value = true
+  try {
+    const result = await wrongApi.suggestKnowledgeTags({
+      questionText: stem,
+      answerText: form.answerText.trim() || undefined,
+      analysis: form.solution.trim() || undefined,
+      subjectHint: subjectHint.value,
+      grade: form.grade,
+      allowedTags: knowledgeNameOptions.value,
+      userId: props.userId
+    })
+    const points = (result.knowledgePoints ?? []).map((item) => item.trim()).filter(Boolean)
+    if (points.length === 0) {
+      fail(t.wrongbook.aiSuggestTagsEmpty)
+      return
+    }
+    knowledgePoints.value = [...new Set(points)]
+    toast.add({
+      severity: 'success',
+      summary: t.wrongbook.aiSuggestTagsSuccess,
+      life: 2200
+    })
+  } catch (error) {
+    fail(messageOf(error))
+  } finally {
+    suggestingTags.value = false
+  }
 }
 
 async function runReanswer(): Promise<void> {

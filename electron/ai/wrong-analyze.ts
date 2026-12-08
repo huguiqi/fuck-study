@@ -1,8 +1,17 @@
 import { completeChat } from './client'
 import { aiStatus } from './config'
 import { generateAnalysisFigureSvg, redrawAnalyzedFigure } from './figure-pipeline'
-import { generateAnalyzeRequest, generateReanswerRequest } from './prompts'
-import { extractTag, parseQuestionResponse, type ParsedAiQuestion } from './response-parser'
+import {
+  generateAnalyzeRequest,
+  generateReanswerRequest,
+  generateTagSuggestRequest
+} from './prompts'
+import {
+  extractTag,
+  parseQuestionResponse,
+  splitKnowledgePoints,
+  type ParsedAiQuestion
+} from './response-parser'
 import { DEFAULT_FIGURE_ALIGN, DEFAULT_FIGURE_SCALE } from '../../shared/figure-scale'
 import type {
   FigureAlign,
@@ -312,6 +321,41 @@ export async function reanswerWrongQuestion(input: {
     originalImage: originalImage ?? imageBase64 ?? null,
     source: '错题AI重新解答'
   })
+}
+
+/**
+ * 仅识别知识点（对齐 WN retag preview）：回填 knowledgePoints，不改答案/解析。
+ */
+export async function suggestKnowledgeTags(input: {
+  questionText: string
+  answerText?: string | null
+  analysis?: string | null
+  subjectHint?: string | null
+  gradeSemester?: string | null
+  allowedTags?: string[]
+  userId?: number | null
+}): Promise<{ knowledgePoints: string[] }> {
+  const questionText = input.questionText.trim()
+  if (!questionText) throw new Error('题干不能为空')
+
+  const prompt = generateTagSuggestRequest({
+    questionText,
+    answerText: input.answerText,
+    analysis: input.analysis,
+    subject: input.subjectHint,
+    gradeSemester: input.gradeSemester,
+    allowedTags: input.allowedTags ?? []
+  })
+  const text = await completeChat({
+    system: prompt.system,
+    user: prompt.user,
+    userId: input.userId ?? undefined
+  })
+  const knowledgePoints = splitKnowledgePoints(extractTag(text, 'knowledge_points'))
+  if (knowledgePoints.length === 0) {
+    throw new Error('未识别到知识点')
+  }
+  return { knowledgePoints }
 }
 
 export { aiStatus }

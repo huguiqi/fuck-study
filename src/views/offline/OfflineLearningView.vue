@@ -70,20 +70,16 @@
                 <span>难度</span>
                 <Select v-model="difficulty" :options="DIFFICULTY_OPTIONS" option-label="label" option-value="value" size="small" />
               </label>
-              <label class="field">
+              <div class="field">
                 <span>知识点</span>
-                <MultiSelect
-                  v-model="knowledgeIds"
-                  :options="knowledgeOptions"
-                  option-label="label"
-                  option-value="value"
+                <KnowledgePointsInput
+                  v-model="knowledgePoints"
+                  :options="knowledgeNameOptions"
+                  :show-label="false"
                   :placeholder="knowledgeLoading ? '加载中' : '不限'"
-                  :max-selected-labels="3"
-                  :selection-limit="99"
-                  size="small"
-                  filter
+                  hint="输入知识点后回车；未匹配库内名称的项会忽略"
                 />
-              </label>
+              </div>
             </div>
           </template>
 
@@ -103,20 +99,16 @@
               </div>
             </div>
             <div class="form-grid">
-              <label class="field">
+              <div class="field">
                 <span>知识点</span>
-                <MultiSelect
-                  v-model="knowledgeIds"
-                  :options="knowledgeOptions"
-                  option-label="label"
-                  option-value="value"
+                <KnowledgePointsInput
+                  v-model="knowledgePoints"
+                  :options="knowledgeNameOptions"
+                  :show-label="false"
                   :placeholder="knowledgeLoading ? '加载中' : '不限'"
-                  :max-selected-labels="3"
-                  :selection-limit="99"
-                  size="small"
-                  filter
+                  hint="输入知识点后回车；未匹配库内名称的项会忽略"
                 />
-              </label>
+              </div>
             </div>
             <div v-for="type in customTypes" :key="type" class="param-block">
               <div class="block-head">
@@ -312,15 +304,20 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import Select from 'primevue/select'
-import MultiSelect from 'primevue/multiselect'
 import SelectButton from 'primevue/selectbutton'
 import InputNumber from 'primevue/inputnumber'
 import Checkbox from 'primevue/checkbox'
 import Button from 'primevue/button'
+import { useToast } from 'primevue/usetoast'
+import KnowledgePointsInput from '@/components/knowledge/KnowledgePointsInput.vue'
 import { contentApi, questionApi } from '@/api'
 import { useAuthStore } from '@/stores/auth.store'
 import { usePrintStore } from '@/stores/print.store'
 import { t } from '@/i18n'
+import {
+  flattenKnowledgeNames,
+  resolveKnowledgeNamesToIds
+} from '@/utils/knowledge-names'
 import { ALL_TYPES, GRADE_LABEL, QUESTION_TYPE_LABELS, TYPES_BY_SUBJECT } from '@shared/constants'
 import { QUESTION_PARAMS, defaultParams, type ParamField } from '@shared/question-params'
 import type { KnowledgePoint, QuestionType, Subject } from '@shared/types'
@@ -422,6 +419,7 @@ const WRONG_STATUS_OPTIONS = [
 const auth = useAuthStore()
 const printStore = usePrintStore()
 const router = useRouter()
+const toast = useToast()
 
 const tab = ref<TabKey>('paper')
 const subjects = ref<Subject[]>([])
@@ -431,9 +429,23 @@ const mode = ref<PaperMode>('random')
 const count = ref(10)
 const types = ref<QuestionType[]>(['single', 'fill', 'judge', 'calculation'])
 const difficulty = ref(0)
-const knowledgeIds = ref<number[]>([])
+const knowledgePoints = ref<string[]>([])
 const knowledge = ref<KnowledgePoint[]>([])
 const knowledgeLoading = ref(false)
+const knowledgeNameOptions = computed(() => flattenKnowledgeNames(knowledge.value))
+
+function consumeKnowledgeFilterIds(): number[] {
+  const resolved = resolveKnowledgeNamesToIds(knowledgePoints.value, knowledge.value)
+  if (resolved.unknown.length > 0) {
+    toast.add({
+      severity: 'warn',
+      summary: t.admin.knowledgeUnknownFilter(resolved.unknown),
+      life: 3200
+    })
+    knowledgePoints.value = knowledgePoints.value.filter((name) => !resolved.unknown.includes(name))
+  }
+  return resolved.ids
+}
 const typeCounts = ref<Partial<Record<QuestionType, number>>>({})
 const statsReady = ref(false)
 const statsFailed = ref(false)
@@ -496,7 +508,6 @@ const selectedTypeLabel = computed<string>(() => {
   if (allSelected.value) return '全部题型'
   return types.value.map((type) => QUESTION_TYPE_LABELS[type]).join('、')
 })
-const knowledgeOptions = computed(() => flattenKnowledge(knowledge.value))
 const wrongSubjectOptions = computed(() => [
   { label: '全部学科', value: 0 },
   ...subjects.value.map((item) => ({ label: item.name, value: item.id }))
@@ -515,16 +526,6 @@ const canGenerate = computed<boolean>(() => {
   if (mode.value === 'custom') return customTypes.value.length > 0 && count.value > 0
   return types.value.length > 0 && count.value > 0
 })
-
-function flattenKnowledge(
-  nodes: KnowledgePoint[],
-  depth = 0
-): Array<{ label: string; value: number }> {
-  return nodes.flatMap((node) => [
-    { label: `${'　'.repeat(depth)}${node.name}`, value: node.id },
-    ...flattenKnowledge(node.children ?? [], depth + 1)
-  ])
-}
 
 function toggleAllTypes(): void {
   types.value = allSelected.value ? [] : [...visibleTypes.value]
@@ -585,7 +586,7 @@ async function loadSubjects(): Promise<void> {
 }
 
 async function loadKnowledge(): Promise<void> {
-  knowledgeIds.value = []
+  knowledgePoints.value = []
   if (!subjectId.value) {
     knowledge.value = []
     return
@@ -639,6 +640,7 @@ function openPaper(): void {
     })
     return
   }
+  const filterKnowledgeIds = consumeKnowledgeFilterIds()
   let source: PrintSource
   if (mode.value === 'custom') {
     const params: Record<string, Record<string, string | number | boolean>> = {}
@@ -653,7 +655,7 @@ function openPaper(): void {
       types: [...customTypes.value],
       params,
       count: count.value,
-      knowledgeIds: knowledgeIds.value.length > 0 ? [...knowledgeIds.value] : undefined,
+      knowledgeIds: filterKnowledgeIds.length > 0 ? [...filterKnowledgeIds] : undefined,
       difficulties: difficulty.value > 0 ? [difficulty.value] : undefined
     }
   } else {
@@ -665,7 +667,7 @@ function openPaper(): void {
         grade: grade.value,
         types: [...types.value],
         difficulties: difficulty.value > 0 ? [difficulty.value] : undefined,
-        knowledgeIds: knowledgeIds.value.length > 0 ? [...knowledgeIds.value] : undefined
+        knowledgeIds: filterKnowledgeIds.length > 0 ? [...filterKnowledgeIds] : undefined
       }
     }
   }

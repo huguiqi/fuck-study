@@ -291,6 +291,41 @@ export function generateReanswerRequest(
   )
 }
 
+const TAG_SUGGEST_BODY = `你是中小学错题知识点标注助手。根据用户 JSON 中的题干、答案、解析与候选知识点，选出最相关的若干项。
+
+规则：
+1. 优先从 allowedTags 原样选用名称，不要改写。
+2. 若确需新知识点且列表不足，可用简短中文新建名称（不超过 20 字）。
+3. 输出 1～8 个知识点，用逗号分隔。
+4. 只输出 XML，不要解释。
+
+请按下列标签输出：
+<knowledge_points>
+知识点1,知识点2
+</knowledge_points>`
+
+export function generateTagSuggestRequest(input: {
+  questionText: string
+  answerText?: string | null
+  analysis?: string | null
+  subject?: string | null
+  gradeSemester?: string | null
+  allowedTags: string[]
+}): PromptRequest {
+  return createPromptRequest(
+    TAG_SUGGEST_BODY,
+    {
+      questionText: input.questionText.trim(),
+      answerText: input.answerText?.trim() || '',
+      analysis: input.analysis?.trim() || '',
+      subject: input.subject || null,
+      gradeSemester: input.gradeSemester || null,
+      allowedTags: input.allowedTags.slice(0, 400)
+    },
+    '请识别本题知识点'
+  )
+}
+
 export function generateFigureRequest(
   questionText?: string | null,
   canvas?: FigureCanvas | null

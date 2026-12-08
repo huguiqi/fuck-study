@@ -45,35 +45,13 @@
           @update:model-value="patch({ difficulty: $event as number })"
         />
       </label>
-      <label class="field field-full">
-        <span>{{ t.wrongbook.formKnowledge }}</span>
-        <Select
-          :model-value="form.knowledgeId"
-          :options="knowledgeOptions"
-          option-label="label"
-          option-value="id"
-          :placeholder="t.practice.choosePlaceholder"
-          :disabled="!form.subjectId"
-          show-clear
-          @update:model-value="patch({ knowledgeId: $event as number | null })"
-        />
-      </label>
       <div class="field field-full">
-        <span>{{ t.wrongbook.knowledgeChips }}</span>
-        <div class="chips">
-          <span v-for="(chip, index) in form.knowledgePoints" :key="`${chip}-${index}`" class="chip">
-            {{ chip }}
-            <button type="button" class="chip-x" @click="emit('removeChip', index)">×</button>
-          </span>
-          <input
-            v-model="chipDraft"
-            class="chip-input"
-            :placeholder="t.wrongbook.knowledgeChipAdd"
-            @keydown.enter.prevent="submitChip"
-          >
-          <Button :label="t.wrongbook.knowledgeChipAdd" size="small" text @click="submitChip" />
-        </div>
-        <small class="hint">{{ t.wrongbook.knowledgeChipsHint }}</small>
+        <KnowledgePointsInput
+          :model-value="form.knowledgePoints"
+          :options="knowledgeNameOptions"
+          :disabled="!form.subjectId"
+          @update:model-value="patch({ knowledgePoints: $event, knowledgeId: null })"
+        />
       </div>
       <label class="field field-full">
         <span>{{ t.wrongbook.formStem }} *</span>
@@ -147,11 +125,12 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed } from 'vue'
 import Button from 'primevue/button'
 import InputText from 'primevue/inputtext'
 import Select from 'primevue/select'
 import Textarea from 'primevue/textarea'
+import KnowledgePointsInput from '@/components/knowledge/KnowledgePointsInput.vue'
 import { t } from '@/i18n'
 import type { QuestionType, Subject, WrongBookDuplicateHit } from '@shared/types'
 
@@ -170,13 +149,14 @@ export type AddFormFields = {
   source: string
 }
 
-defineProps<{
+const props = defineProps<{
   form: AddFormFields
   subjects: Subject[]
   gradeOptions: { label: string; value: number }[]
   typeOptions: { label: string; value: string }[]
   difficultyOptions: { label: string; value: number }[]
   knowledgeOptions: { id: number; label: string }[]
+  knowledgeNameOptions?: string[]
   showOptions: boolean
   hint: string
   duplicate?: WrongBookDuplicateHit | null
@@ -185,21 +165,15 @@ defineProps<{
 const emit = defineEmits<{
   subjectGradeChange: []
   patch: [partial: Partial<AddFormFields>]
-  addChip: [chip: string]
-  removeChip: [index: number]
 }>()
 
-const chipDraft = ref('')
+const knowledgeNameOptions = computed(() => {
+  if (props.knowledgeNameOptions?.length) return props.knowledgeNameOptions
+  return props.knowledgeOptions.map((item) => item.label.trim()).filter(Boolean)
+})
 
 function patch(partial: Partial<AddFormFields>): void {
   emit('patch', partial)
-}
-
-function submitChip(): void {
-  const value = chipDraft.value.trim()
-  if (!value) return
-  emit('addChip', value)
-  chipDraft.value = ''
 }
 </script>
 
@@ -239,40 +213,6 @@ function submitChip(): void {
   font-size: 11.5px;
   line-height: 1.6;
   color: var(--ink-faint);
-}
-
-.chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-}
-
-.chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 2px 8px;
-  border: 1px solid var(--border, #d0d5dd);
-  border-radius: 4px;
-  font-size: 12px;
-}
-
-.chip-x {
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-  font-size: 14px;
-  line-height: 1;
-  color: var(--ink-faint);
-}
-
-.chip-input {
-  min-width: 96px;
-  max-width: 160px;
-  padding: 4px 8px;
-  border: 1px dashed var(--border, #d0d5dd);
-  border-radius: 4px;
 }
 
 .duplicate {

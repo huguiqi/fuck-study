@@ -67,7 +67,12 @@
                   :severity="difficultySeverity(row.difficulty)"
                 />
               </td>
-              <td class="ellipsis" :title="row.knowledgeName ?? ''">{{ row.knowledgeName ?? '—' }}</td>
+              <td
+                class="ellipsis"
+                :title="formatKnowledgeNames(row.knowledgeNames, row.knowledgeName)"
+              >
+                {{ formatKnowledgeNames(row.knowledgeNames, row.knowledgeName) }}
+              </td>
               <td class="actions-cell">
                 <Button
                   icon="pi pi-pencil"
@@ -153,6 +158,7 @@ import QuestionEditorDialog from '@/components/admin/QuestionEditorDialog.vue'
 import QuestionFilterBar from '@/components/admin/QuestionFilterBar.vue'
 import { contentApi, questionApi } from '@/api'
 import { t } from '@/i18n'
+import { formatKnowledgeNames } from '@/utils/knowledge-names'
 import { GRADE_LABEL } from '@shared/constants'
 import type { Question, QuestionType, Subject } from '@shared/types'
 

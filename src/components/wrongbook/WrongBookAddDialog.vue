@@ -15,13 +15,12 @@
       :type-options="typeOptions"
       :difficulty-options="difficultyOptions"
       :knowledge-options="knowledgeOptions"
+      :knowledge-name-options="knowledgeNameOptions"
       :show-options="showOptions"
       :hint="dialogHint"
       :duplicate="duplicate"
       @subject-grade-change="onSubjectGradeChange"
       @patch="onFormPatch"
-      @add-chip="onAddChip"
-      @remove-chip="onRemoveChip"
     />
     <template #footer>
       <Button :label="t.common.actions.cancel" text @click="visible = false" />
@@ -42,13 +41,12 @@
       :type-options="typeOptions"
       :difficulty-options="difficultyOptions"
       :knowledge-options="knowledgeOptions"
+      :knowledge-name-options="knowledgeNameOptions"
       :show-options="showOptions"
       :hint="dialogHint"
       :duplicate="duplicate"
       @subject-grade-change="onSubjectGradeChange"
       @patch="onFormPatch"
-      @add-chip="onAddChip"
-      @remove-chip="onRemoveChip"
     />
     <div v-if="showFooter && !requireReviewGate" class="panel-footer">
       <Button :label="t.common.actions.save" :loading="saving" @click="save" />
@@ -63,6 +61,7 @@ import Dialog from 'primevue/dialog'
 import { useToast } from 'primevue/usetoast'
 import { contentApi, wrongApi } from '@/api'
 import { t } from '@/i18n'
+import { flattenKnowledgeNames } from '@/utils/knowledge-names'
 import { ALL_TYPES, GRADE_LABEL } from '@shared/constants'
 import type {
   KnowledgePoint,
@@ -153,6 +152,7 @@ const showOptions = computed(
   () => form.type === 'single' || form.type === 'multiple' || form.type === 'judge' || form.type === 'sorting'
 )
 const knowledgeOptions = computed(() => flattenKnowledge(knowledgeTree.value))
+const knowledgeNameOptions = computed(() => flattenKnowledgeNames(knowledgeTree.value))
 const dialogHeader = computed(() => (props.draft ? t.wrongbook.aiReviewTitle : t.wrongbook.addTitle))
 const dialogHint = computed(() => (props.draft ? t.wrongbook.aiReviewHint : t.wrongbook.addHint))
 
@@ -285,15 +285,6 @@ function onSubjectGradeChange(): void {
 
 function onFormPatch(partial: Partial<AddForm>): void {
   Object.assign(form, partial)
-}
-
-function onAddChip(chip: string): void {
-  if (form.knowledgePoints.includes(chip)) return
-  form.knowledgePoints = [...form.knowledgePoints, chip]
-}
-
-function onRemoveChip(index: number): void {
-  form.knowledgePoints = form.knowledgePoints.filter((_, i) => i !== index)
 }
 
 function textToOptions(): unknown {

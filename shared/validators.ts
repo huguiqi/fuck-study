@@ -288,10 +288,21 @@ export const wrongReanswerSchema = z.object({
   figureScale: z.number().min(10).max(200).optional(),
   figureAlign: figureAlignSchema.optional(),
   analysisFigureSvg: z.string().max(2_000_000).nullable().optional(),
-  /** 完整知识点列表透传（入库前可编辑 chips） */
+  /** 完整知识点列表透传（入库前可编辑） */
   knowledgePoints: z.array(z.string().trim().min(1).max(100)).max(20).optional(),
   /** 兼容旧校验页字段名；等同 originalImage */
   imageBase64: z.string().min(32).nullable().optional()
+})
+
+export const wrongSuggestKnowledgeTagsSchema = z.object({
+  questionText: z.string().trim().min(1, '题干不能为空').max(20000),
+  answerText: z.string().max(20000).nullable().optional(),
+  analysis: z.string().max(50000).nullable().optional(),
+  subjectHint: z.string().max(100).nullable().optional(),
+  gradeSemester: z.string().max(100).nullable().optional(),
+  grade: z.number().int().min(1).max(12).optional(),
+  allowedTags: z.array(z.string().trim().min(1).max(100)).max(500).optional(),
+  userId: z.number().int().positive().optional()
 })
 
 export const wrongAiStatusSchema = z.object({

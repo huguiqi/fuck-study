@@ -5,6 +5,7 @@ export const practice = {
   grade: '年级',
   knowledge: '知识点',
   knowledgeHint: '可不选；选中后只从该知识点抽题',
+  knowledgeFilterHint: '输入知识点后回车；未匹配库内名称的项会忽略',
   types: '题型',
   typesHint: '至少选择一种',
   custom: {

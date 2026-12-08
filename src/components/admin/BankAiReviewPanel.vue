@@ -51,31 +51,14 @@
           </label>
         </div>
 
-        <label class="field">
-          <span>{{ t.admin.gateKnowledgeChips }}</span>
-          <div class="chip-row">
-            <Tag
-              v-for="(tag, index) in local.knowledgePoints"
-              :key="`${tag}-${index}`"
-              :value="tag"
-              severity="secondary"
-              class="chip"
-              @click="removeTag(index)"
-            >
-              <template #default>
-                <span>{{ tag }}</span>
-                <i class="pi pi-times chip-x" />
-              </template>
-            </Tag>
-            <InputText
-              v-model="tagInput"
-              class="chip-input"
-              :placeholder="t.admin.gateKnowledgePlaceholder"
-              @keydown.enter.prevent="addTag"
-            />
-          </div>
-          <small class="hint">{{ t.admin.gateKnowledgeHint }}</small>
-        </label>
+        <div class="field">
+          <KnowledgePointsInput
+            v-model="local.knowledgePoints"
+            :label="t.admin.gateKnowledgeChips"
+            :placeholder="t.admin.gateKnowledgePlaceholder"
+            :hint="t.admin.gateKnowledgeHint"
+          />
+        </div>
 
         <Button
           class="reanswer-btn"
@@ -136,12 +119,12 @@
 </template>
 
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, reactive, watch } from 'vue'
 import Button from 'primevue/button'
-import InputText from 'primevue/inputtext'
 import Select from 'primevue/select'
 import Tag from 'primevue/tag'
 import Textarea from 'primevue/textarea'
+import KnowledgePointsInput from '@/components/knowledge/KnowledgePointsInput.vue'
 import { t } from '@/i18n'
 import { ALL_TYPES } from '@shared/constants'
 import type { BankGateDraft } from '@shared/bank-ai-gate'
@@ -188,7 +171,6 @@ interface LocalDraft {
 }
 
 const local = reactive<LocalDraft>(fromDraft(props.draft))
-const tagInput = ref('')
 
 const typeOptions = ALL_TYPES.filter((value) => value !== 'pinyin_word').map((value) => ({
   label: t.common.questionTypes[value],
@@ -291,17 +273,6 @@ function snapshot(): BankGateDraft {
     figureAlign: local.figureAlign,
     analysisFigureSvg: local.analysisFigureSvg
   }
-}
-
-function addTag(): void {
-  const value = tagInput.value.trim()
-  if (!value) return
-  if (!local.knowledgePoints.includes(value)) local.knowledgePoints.push(value)
-  tagInput.value = ''
-}
-
-function removeTag(index: number): void {
-  local.knowledgePoints.splice(index, 1)
 }
 
 function isSvg(value: string): boolean {
