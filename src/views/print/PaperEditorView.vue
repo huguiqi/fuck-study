@@ -351,6 +351,7 @@ import InputNumber from 'primevue/inputnumber'
 import Checkbox from 'primevue/checkbox'
 import { contentApi, printApi, printTemplateApi, questionApi } from '@/api'
 import { useAuthStore } from '@/stores/auth.store'
+import { t } from '@/i18n'
 import {
   flattenKnowledgeNames,
   resolveKnowledgeNamesToIds
@@ -445,10 +446,18 @@ const knowledge = ref<KnowledgePoint[]>([])
 const knowledgeLoading = ref(false)
 const bankPageCount = computed<number>(() => Math.max(1, Math.ceil(bankTotal.value / BANK_PAGE_SIZE)))
 const knowledgeNameOptions = computed(() => flattenKnowledgeNames(knowledge.value))
-const bankKnowledgeIds = computed(() => {
-  const { ids } = resolveKnowledgeNamesToIds(bankKnowledgePoints.value, knowledge.value)
-  return ids
-})
+
+function consumeBankKnowledgeFilterIds(): number[] {
+  const resolved = resolveKnowledgeNamesToIds(bankKnowledgePoints.value, knowledge.value)
+  if (resolved.unknown.length > 0) {
+    isError.value = false
+    message.value = t.admin.knowledgeUnknownFilter(resolved.unknown)
+    bankKnowledgePoints.value = bankKnowledgePoints.value.filter(
+      (name) => !resolved.unknown.includes(name)
+    )
+  }
+  return resolved.ids
+}
 
 // 生成器
 const genTypes = ref<QuestionType[]>(['single'])
@@ -619,13 +628,14 @@ async function searchBank(page = 1): Promise<void> {
   if (bankLoading.value) return
   bankLoading.value = true
   isError.value = false
+  const filterKnowledgeIds = consumeBankKnowledgeFilterIds()
   try {
     const result = await questionApi.page({
       subjectId: bankSubjectId.value || undefined,
       grade: bankGrade.value || undefined,
       types: bankTypes.value.length > 0 ? [...bankTypes.value] : undefined,
       difficulties: bankDifficulty.value ? [bankDifficulty.value] : undefined,
-      knowledgeIds: bankKnowledgeIds.value.length > 0 ? [...bankKnowledgeIds.value] : undefined,
+      knowledgeIds: filterKnowledgeIds.length > 0 ? [...filterKnowledgeIds] : undefined,
       keyword: bankKeyword.value.trim() || undefined,
       page,
       pageSize: BANK_PAGE_SIZE

@@ -308,6 +308,7 @@ import SelectButton from 'primevue/selectbutton'
 import InputNumber from 'primevue/inputnumber'
 import Checkbox from 'primevue/checkbox'
 import Button from 'primevue/button'
+import { useToast } from 'primevue/usetoast'
 import KnowledgePointsInput from '@/components/knowledge/KnowledgePointsInput.vue'
 import { contentApi, questionApi } from '@/api'
 import { useAuthStore } from '@/stores/auth.store'
@@ -418,6 +419,7 @@ const WRONG_STATUS_OPTIONS = [
 const auth = useAuthStore()
 const printStore = usePrintStore()
 const router = useRouter()
+const toast = useToast()
 
 const tab = ref<TabKey>('paper')
 const subjects = ref<Subject[]>([])
@@ -431,10 +433,19 @@ const knowledgePoints = ref<string[]>([])
 const knowledge = ref<KnowledgePoint[]>([])
 const knowledgeLoading = ref(false)
 const knowledgeNameOptions = computed(() => flattenKnowledgeNames(knowledge.value))
-const knowledgeIds = computed(() => {
-  const { ids } = resolveKnowledgeNamesToIds(knowledgePoints.value, knowledge.value)
-  return ids
-})
+
+function consumeKnowledgeFilterIds(): number[] {
+  const resolved = resolveKnowledgeNamesToIds(knowledgePoints.value, knowledge.value)
+  if (resolved.unknown.length > 0) {
+    toast.add({
+      severity: 'warn',
+      summary: t.admin.knowledgeUnknownFilter(resolved.unknown),
+      life: 3200
+    })
+    knowledgePoints.value = knowledgePoints.value.filter((name) => !resolved.unknown.includes(name))
+  }
+  return resolved.ids
+}
 const typeCounts = ref<Partial<Record<QuestionType, number>>>({})
 const statsReady = ref(false)
 const statsFailed = ref(false)
@@ -629,6 +640,7 @@ function openPaper(): void {
     })
     return
   }
+  const filterKnowledgeIds = consumeKnowledgeFilterIds()
   let source: PrintSource
   if (mode.value === 'custom') {
     const params: Record<string, Record<string, string | number | boolean>> = {}
@@ -643,7 +655,7 @@ function openPaper(): void {
       types: [...customTypes.value],
       params,
       count: count.value,
-      knowledgeIds: knowledgeIds.value.length > 0 ? [...knowledgeIds.value] : undefined,
+      knowledgeIds: filterKnowledgeIds.length > 0 ? [...filterKnowledgeIds] : undefined,
       difficulties: difficulty.value > 0 ? [difficulty.value] : undefined
     }
   } else {
@@ -655,7 +667,7 @@ function openPaper(): void {
         grade: grade.value,
         types: [...types.value],
         difficulties: difficulty.value > 0 ? [difficulty.value] : undefined,
-        knowledgeIds: knowledgeIds.value.length > 0 ? [...knowledgeIds.value] : undefined
+        knowledgeIds: filterKnowledgeIds.length > 0 ? [...filterKnowledgeIds] : undefined
       }
     }
   }
