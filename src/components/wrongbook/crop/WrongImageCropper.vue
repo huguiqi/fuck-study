@@ -190,7 +190,15 @@ import {
 } from '../../../../shared/image-crop'
 import { rotatePreviewDataUrl } from '@/lib/crop/render-region'
 
+defineOptions({ inheritAttrs: false })
+
 export type CropMode = 'single' | 'auto' | 'multi'
+
+export type CropMultiConfirmPayload = {
+  /** 原始图（未旋转预览），与 region.rotation 一起裁剪 */
+  imageSrc: string
+  regions: ImageRegion[]
+}
 
 const props = withDefaults(
   defineProps<{
@@ -216,7 +224,8 @@ const emit = defineEmits<{
   close: []
   /** 单题确认 / 自动分题区域 */
   confirm: [payload: { mode: 'single' | 'auto'; region: ImageRegion }]
-  multi: [regions: ImageRegion[]]
+  /** 手工框选确认（勿用 multi：易与 attrs/fallthrough 混淆） */
+  multiConfirm: [payload: CropMultiConfirmPayload]
   addPart: [region: ImageRegion]
 }>()
 
@@ -465,7 +474,14 @@ function onMultiMove(event: PointerEvent): void {
   drawing.value = regionFromPoints(multiOrigin.value.x, multiOrigin.value.y, point.x, point.y)
 }
 
-function onMultiUp(): void {
+function onMultiUp(event?: PointerEvent): void {
+  if (event?.currentTarget instanceof HTMLElement && event.pointerId != null) {
+    try {
+      event.currentTarget.releasePointerCapture(event.pointerId)
+    } catch {
+      // already released
+    }
+  }
   if (drawing.value && drawing.value.width > 0.02 && drawing.value.height > 0.02) {
     multiRegions.value = [...multiRegions.value, drawing.value]
   }
@@ -585,24 +601,31 @@ function selectedRegion(): ImageRegion {
   }
 }
 
+function closeDialog(): void {
+  emit('update:modelValue', false)
+}
+
 function confirmSingle(): void {
   const region = selectedRegion()
   emit('confirm', { mode: mode.value === 'auto' ? 'auto' : 'single', region })
-  emit('update:modelValue', false)
+  // 先交给父组件开分析，再关窗，避免 hide 时序冲掉后续
+  void nextTick(() => closeDialog())
 }
 
 function confirmMulti(): void {
   if (!multiRegions.value.length) return
-  emit(
-    'multi',
-    multiRegions.value.map((region) => ({ ...region, rotation: rotation.value }))
-  )
-  emit('update:modelValue', false)
+  const regions = multiRegions.value.map((region) => ({
+    ...region,
+    rotation: rotation.value
+  }))
+  const imageSrc = props.imageSrc
+  emit('multiConfirm', { imageSrc, regions })
+  void nextTick(() => closeDialog())
 }
 
 function emitAddPart(): void {
   emit('addPart', selectedRegion())
-  emit('update:modelValue', false)
+  void nextTick(() => closeDialog())
 }
 </script>
 

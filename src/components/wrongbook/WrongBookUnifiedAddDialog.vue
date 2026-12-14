@@ -303,7 +303,7 @@
     :allow-multi="cropParts.length === 0"
     :allow-add-part="true"
     @confirm="onCropConfirm"
-    @multi="onCropMulti"
+    @multi-confirm="onCropMulti"
     @add-part="onCropAddPart"
     @close="onCropClose"
   />
@@ -344,12 +344,14 @@ import WrongBookAddDialog from '@/components/wrongbook/WrongBookAddDialog.vue'
 import AiStatusBlock from '@/components/wrongbook/AiStatusBlock.vue'
 import AiReviewShell from '@/components/wrongbook/review/AiReviewShell.vue'
 import WrongImageCropper from '@/components/wrongbook/crop/WrongImageCropper.vue'
+import type { CropMultiConfirmPayload } from '@/components/wrongbook/crop/WrongImageCropper.vue'
 import WrongSplitPreviewDialog from '@/components/wrongbook/crop/WrongSplitPreviewDialog.vue'
 import { buildMediaFromImportDraft } from '@/lib/compose-import-images'
 import {
   loadHtmlImage,
   renderQuestionRegionsToDataUrl,
   renderRegionFromSrc,
+  renderRegionToDataUrl,
   stackPartDataUrls
 } from '@/lib/crop/render-region'
 
@@ -835,16 +837,39 @@ async function onCropConfirm(payload: { mode: 'single' | 'auto'; region: ImageRe
   }
 }
 
-async function onCropMulti(regions: ImageRegion[]): Promise<void> {
-  const src = cropSrc.value || imageBase64.value
-  if (!src || regions.length === 0) return
+async function onCropMulti(payload: CropMultiConfirmPayload): Promise<void> {
+  const regions = Array.isArray(payload?.regions) ? payload.regions : []
+  const src = payload?.imageSrc || cropSrc.value || imageBase64.value
+  if (!src) {
+    toast.add({
+      severity: 'warn',
+      summary: t.wrongbook.modeImage,
+      detail: '缺少原图，请重新选择图片后再框选',
+      life: 3500
+    })
+    return
+  }
+  if (regions.length === 0) {
+    toast.add({
+      severity: 'warn',
+      summary: t.wrongbook.cropMulti,
+      detail: '请先框选至少一道题',
+      life: 3000
+    })
+    return
+  }
   analyzing.value = true
+  toast.add({
+    severity: 'info',
+    summary: t.wrongbook.cropMulti,
+    detail: `正在识别 ${regions.length} 道题…`,
+    life: 2500
+  })
   try {
-    const images: string[] = []
-    for (const region of regions) {
-      images.push(await renderRegionFromSrc(src, region))
-    }
+    const page = await loadHtmlImage(src)
+    const images = regions.map((region) => renderRegionToDataUrl(page, region))
     imagePreview.value = images[0] || imagePreview.value
+    imageBase64.value = images[0] || imageBase64.value
     const drafts: WrongBookAiDraft[] = []
     for (const image of images) {
       drafts.push(await analyzeOneImage(image))
