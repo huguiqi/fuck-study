@@ -205,8 +205,31 @@ export const wrongAddSchema = z.object({
   figureSource: z.enum(['svg', 'image', 'upload']).optional(),
   figureScale: z.number().min(10).max(200).optional(),
   figureAlign: z.enum(['left', 'center', 'right']).optional(),
-  analysisFigureSvg: z.string().max(2_000_000).nullable().optional()
+  analysisFigureSvg: z.string().max(2_000_000).nullable().optional(),
+  wrongAnswerText: z.string().max(50000).nullable().optional(),
+  mistakeAnalysis: z.string().max(50000).nullable().optional(),
+  mistakeStatus: z.enum(['not_attempted', 'wrong_attempt', 'unknown']).nullable().optional()
 })
+
+export const wrongUpdateFieldsSchema = z
+  .object({
+    userId: z.number().int().positive(),
+    id: z.number().int().positive(),
+    answerText: z.string().max(50000).nullable().optional(),
+    solution: z.string().max(50000).nullable().optional(),
+    wrongAnswerText: z.string().max(50000).nullable().optional(),
+    mistakeAnalysis: z.string().max(50000).nullable().optional(),
+    mistakeStatus: z.enum(['not_attempted', 'wrong_attempt', 'unknown']).nullable().optional()
+  })
+  .refine(
+    (value) =>
+      value.answerText !== undefined ||
+      value.solution !== undefined ||
+      value.wrongAnswerText !== undefined ||
+      value.mistakeAnalysis !== undefined ||
+      value.mistakeStatus !== undefined,
+    { message: '至少更新一个字段' }
+  )
 
 export const wrongFindDuplicateSchema = z.object({
   subjectId: z.number().int().positive(),

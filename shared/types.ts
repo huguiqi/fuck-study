@@ -1,4 +1,7 @@
 import type { FigureAlign, FigureSource } from './figure-scale'
+import type { MistakeStatus } from './mistake-status'
+
+export type { MistakeStatus } from './mistake-status'
 
 export type Stage = 'primary' | 'junior' | 'senior'
 
@@ -312,6 +315,12 @@ export interface WrongBookItem {
   wrongCount: number
   lastWrongAt: string
   mastered: boolean
+  /** 学生正式错误解答原文（入本行） */
+  wrongAnswerText?: string
+  /** 错因分析（入本行） */
+  mistakeAnalysis?: string
+  /** 作答状态：做错了 / 不会做 / 未判断 */
+  mistakeStatus?: MistakeStatus
 }
 
 /** 题目图像载荷（逻辑字段；落库由 SP-18 media 切片负责） */
@@ -351,6 +360,12 @@ export interface WrongBookAddInput {
   score?: number
   /** 选择已有题：显式 link，跳过 fingerprint create */
   existingQuestionId?: number | null
+  /** 错误解答原文 → wrong_book.wrong_answer_text */
+  wrongAnswerText?: string | null
+  /** 错因分析 → wrong_book.mistake_analysis */
+  mistakeAnalysis?: string | null
+  /** 作答状态；非空错答时强制 wrong_attempt */
+  mistakeStatus?: MistakeStatus | null
   /** 图像资产；create 走 NewQuestion 图字段，link 时空资产补全 */
   media?: QuestionMediaPayload | null
   /** 兼容 AI 校验页扁平图字段；入库时折叠进 media */
@@ -370,6 +385,20 @@ export interface WrongBookAddResult extends WrongBookItem {
   linked: boolean
   /** create | fingerprint-link | explicit-link */
   linkMode: 'created' | 'fingerprint' | 'explicit'
+}
+
+/** 详情四宫格编辑 / 重新生成答析（只写传入的字段） */
+export interface WrongBookUpdateFieldsInput {
+  userId: number
+  /** wrong_book.id */
+  id: number
+  /** 参考答案文本；写入 question.answer（按题型规范化） */
+  answerText?: string | null
+  /** 解析；写入 question.solution */
+  solution?: string | null
+  wrongAnswerText?: string | null
+  mistakeAnalysis?: string | null
+  mistakeStatus?: MistakeStatus | null
 }
 
 /** 指纹查重候选 */
@@ -405,6 +434,7 @@ export interface WrongBookAiDraft {
   source?: string
   wrongAnswerText?: string
   mistakeAnalysis?: string
+  mistakeStatus?: MistakeStatus
   // --- 配图字段名对齐 SP-18 Question（非 originalImageUrl） ---
   /** 整题拍照/导入原图 data URL；识图默认保留 */
   originalImage?: string | null

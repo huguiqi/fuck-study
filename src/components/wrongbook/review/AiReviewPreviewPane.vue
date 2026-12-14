@@ -54,11 +54,30 @@
     </section>
 
     <section class="card">
+      <header class="card-head">
+        <strong>{{ t.wrongbook.aiPreviewWrongAnswer }}</strong>
+        <span v-if="statusLabel" class="status-badge">{{ statusLabel }}</span>
+      </header>
+      <div class="card-body">
+        <div v-if="wrongAnswerHtml" class="md" v-html="wrongAnswerHtml" />
+        <p v-else class="empty">{{ t.wrongbook.aiPreviewEmpty }}</p>
+      </div>
+    </section>
+
+    <section class="card">
       <header class="card-head"><strong>{{ t.wrongbook.aiPreviewAnalysis }}</strong></header>
       <div class="card-body">
         <AnalysisFigure v-if="draft?.analysisFigureSvg" :svg="draft.analysisFigureSvg" />
         <div v-if="analysisHtml" class="md" v-html="analysisHtml" />
         <p v-else-if="!draft?.analysisFigureSvg" class="empty">{{ t.wrongbook.aiPreviewEmpty }}</p>
+      </div>
+    </section>
+
+    <section class="card">
+      <header class="card-head"><strong>{{ t.wrongbook.aiPreviewMistakeAnalysis }}</strong></header>
+      <div class="card-body">
+        <div v-if="mistakeHtml" class="md" v-html="mistakeHtml" />
+        <p v-else class="empty">{{ t.wrongbook.aiPreviewEmpty }}</p>
       </div>
     </section>
   </div>
@@ -69,12 +88,16 @@ import { computed, ref, watch } from 'vue'
 import { t } from '@/i18n'
 import AnalysisFigure from '@/components/question/AnalysisFigure.vue'
 import QuestionFigure from '@/components/question/QuestionFigure.vue'
+import { getMistakeStatusLabel, type MistakeStatus } from '@shared/mistake-status'
 import type { WrongBookAiDraft } from '@shared/types'
 
 const props = defineProps<{
   stem: string
   answerText: string
   solution: string
+  wrongAnswerText?: string
+  mistakeAnalysis?: string
+  mistakeStatus?: MistakeStatus
   draft?: WrongBookAiDraft | null
 }>()
 
@@ -106,6 +129,11 @@ function renderMd(raw: string): string {
 const stemHtml = computed(() => renderMd(props.stem))
 const answerHtml = computed(() => renderMd(props.answerText))
 const analysisHtml = computed(() => renderMd(props.solution))
+const wrongAnswerHtml = computed(() => renderMd(props.wrongAnswerText ?? ''))
+const mistakeHtml = computed(() => renderMd(props.mistakeAnalysis ?? ''))
+const statusLabel = computed(() =>
+  props.mistakeStatus ? getMistakeStatusLabel(props.mistakeStatus) : ''
+)
 
 const hasStemFigure = computed(() => {
   const draft = props.draft
@@ -151,6 +179,14 @@ watch(
   padding: 10px 12px;
   border-bottom: 1px solid var(--line);
   font-size: 13px;
+}
+
+.status-badge {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink-faint) 18%, transparent);
+  color: var(--ink-soft);
 }
 
 .card-body {

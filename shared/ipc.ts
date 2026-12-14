@@ -36,6 +36,8 @@ export const IPC = {
 
   wrongPage: 'wrong:page',
   wrongAdd: 'wrong:add',
+  /** 详情：编辑参考答案/解析/错答/错因（答析写 question，错答/错因写 wrong_book） */
+  wrongUpdateFields: 'wrong:updateFields',
   wrongImportPreview: 'wrong:import-preview',
   wrongImportCommit: 'wrong:import-commit',
   /** 闸门：解析完整草稿（含 images/figure*），不落库 */

@@ -13,6 +13,7 @@ import {
   type ParsedAiQuestion
 } from './response-parser'
 import { DEFAULT_FIGURE_ALIGN, DEFAULT_FIGURE_SCALE } from '../../shared/figure-scale'
+import { normalizeMistakeStatus } from '../../shared/mistake-status'
 import type {
   FigureAlign,
   FigureSource,
@@ -138,6 +139,7 @@ function toDraft(
     source: opts.source,
     wrongAnswerText: parsed.wrongAnswerText || undefined,
     mistakeAnalysis: parsed.mistakeAnalysis || undefined,
+    mistakeStatus: normalizeMistakeStatus(parsed.mistakeStatus),
     originalImage: opts.originalImage ?? null,
     hasFigure: opts.hasFigure ?? parsed.hasFigure ?? false,
     figureSvg: opts.figureSvg ?? null,

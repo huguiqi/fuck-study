@@ -94,7 +94,9 @@
       v-model:visible="detailVisible"
       :item="active"
       :subject-name="active ? subjectName(active.question.subjectId) : '—'"
+      :user-id="userId"
       @master="toggleMastered"
+      @updated="onDetailUpdated"
     />
 
     <WrongBookUnifiedAddDialog
@@ -248,6 +250,12 @@ function goPage(target: number): void {
 function openDetail(item: WrongBookItem): void {
   active.value = item
   detailVisible.value = true
+}
+
+function onDetailUpdated(item: WrongBookItem): void {
+  active.value = item
+  const index = items.value.findIndex((row) => row.id === item.id)
+  if (index >= 0) items.value[index] = item
 }
 
 function openAdd(): void {
