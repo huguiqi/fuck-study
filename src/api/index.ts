@@ -272,6 +272,21 @@ export const wrongApi = {
     defaultGrade?: number
     userId?: number
   }) => invoke<WrongBookAiDraft>(IPC.wrongAnalyzeImage, input),
+  /** 照片自动分题（vision），返回相对坐标 0～1 */
+  splitImage: (input: { imageBase64: string; userId?: number }) =>
+    invoke<{
+      quality: string | null
+      questions: Array<{
+        label: string | null
+        text: string
+        regions: Array<{ x: number; y: number; width: number; height: number }>
+        hasFigure: boolean
+        unclear: boolean
+        partial: boolean
+        unlocated: boolean
+      }>
+      truncated: boolean
+    }>(IPC.wrongSplitImage, input),
   analyzeText: (input: {
     questionText: string
     subjectHint?: string | null

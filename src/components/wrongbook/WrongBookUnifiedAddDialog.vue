@@ -294,6 +294,29 @@
     :draft="draft"
     @saved="onGateItemSaved"
   />
+
+  <WrongImageCropper
+    v-model="cropVisible"
+    :image-src="cropSrc"
+    :part-count="cropParts.length"
+    :allow-auto="cropParts.length === 0"
+    :allow-multi="cropParts.length === 0"
+    :allow-add-part="true"
+    @confirm="onCropConfirm"
+    @multi="onCropMulti"
+    @add-part="onCropAddPart"
+    @close="onCropClose"
+  />
+
+  <WrongSplitPreviewDialog
+    v-model="splitVisible"
+    :page-src="splitPageSrc"
+    :questions="splitQuestions"
+    :truncated="splitTruncated"
+    :confirming="splitConfirming"
+    @back="onSplitBack"
+    @confirm="onSplitConfirm"
+  />
 </template>
 
 <script setup lang="ts">
@@ -316,10 +339,19 @@ import type {
   WrongBookImportPreview,
   WrongBookImportResult
 } from '@shared/types'
+import type { ImageRegion, WrongSplitQuestion } from '@shared/image-crop'
 import WrongBookAddDialog from '@/components/wrongbook/WrongBookAddDialog.vue'
 import AiStatusBlock from '@/components/wrongbook/AiStatusBlock.vue'
 import AiReviewShell from '@/components/wrongbook/review/AiReviewShell.vue'
+import WrongImageCropper from '@/components/wrongbook/crop/WrongImageCropper.vue'
+import WrongSplitPreviewDialog from '@/components/wrongbook/crop/WrongSplitPreviewDialog.vue'
 import { buildMediaFromImportDraft } from '@/lib/compose-import-images'
+import {
+  loadHtmlImage,
+  renderQuestionRegionsToDataUrl,
+  renderRegionFromSrc,
+  stackPartDataUrls
+} from '@/lib/crop/render-region'
 
 type EntryMode = 'image' | 'text' | 'manual' | 'file'
 
@@ -377,6 +409,20 @@ const analyzing = ref(false)
 const reviewVisible = ref(false)
 const draft = ref<WrongBookAiDraft | null>(null)
 
+/** 裁剪弹窗 */
+const cropVisible = ref(false)
+const cropSrc = ref('')
+/** 「下一段在另一张」已暂存的 JPEG data URL */
+const cropParts = ref<string[]>([])
+const awaitingNextPart = ref(false)
+
+/** 自动分题预览 */
+const splitVisible = ref(false)
+const splitPageSrc = ref('')
+const splitQuestions = ref<WrongSplitQuestion[]>([])
+const splitTruncated = ref(false)
+const splitConfirming = ref(false)
+
 const canAnalyze = computed(() => {
   if (!status.value?.configured) return false
   if (mode.value === 'text') return questionText.value.trim().length > 0
@@ -420,6 +466,9 @@ const gateStats = ref({ inserted: 0, linked: 0 })
 const gateDefaultGrade = computed(() =>
   mode.value === 'file' ? importGrade.value : (props.defaultGrade ?? 1)
 )
+const usingImageGateQueue = computed(
+  () => mode.value === 'image' && gateQueue.value.length > 0
+)
 
 async function fileToBase64(file: File): Promise<string> {
   const buffer = await file.arrayBuffer()
@@ -454,6 +503,17 @@ function resetShell(): void {
   imageBase64.value = ''
   imagePreview.value = ''
   draft.value = null
+  cropVisible.value = false
+  cropSrc.value = ''
+  cropParts.value = []
+  awaitingNextPart.value = false
+  splitVisible.value = false
+  splitPageSrc.value = ''
+  splitQuestions.value = []
+  splitTruncated.value = false
+  splitConfirming.value = false
+  gateQueue.value = []
+  gateIndex.value = 0
   subjectId.value = props.defaultSubjectId || props.subjects[0]?.id || 0
   importSubjectId.value = props.defaultSubjectId || props.subjects[0]?.id || 0
   importGrade.value = props.defaultGrade ?? 1
@@ -574,6 +634,11 @@ async function applyImageFile(file: File): Promise<void> {
     const result = String(reader.result || '')
     imageBase64.value = result
     imagePreview.value = result
+    cropSrc.value = result
+    if (!awaitingNextPart.value) {
+      cropParts.value = []
+    }
+    cropVisible.value = true
   }
   reader.readAsDataURL(file)
 }
@@ -666,24 +731,186 @@ async function doLogout(): Promise<void> {
 
 async function runAnalyze(): Promise<void> {
   if (!canAnalyze.value) return
+  if (mode.value === 'image') {
+    // 图片入口：先裁剪，不直接整图识别
+    cropSrc.value = imageBase64.value
+    cropVisible.value = true
+    return
+  }
   analyzing.value = true
   try {
     const common = {
       subjectHint: subjectHint.value,
       defaultGrade: props.defaultGrade ?? 1
     }
-    const analyzed =
-      mode.value === 'text'
-        ? await wrongApi.analyzeText({ questionText: questionText.value.trim(), ...common })
-        : await wrongApi.analyzeImage({ imageBase64: imageBase64.value, ...common })
+    const analyzed = await wrongApi.analyzeText({
+      questionText: questionText.value.trim(),
+      ...common
+    })
     if (source.value.trim() && !analyzed.source) {
       analyzed.source = source.value.trim()
     }
     draft.value = analyzed
+    gateQueue.value = []
     reviewVisible.value = true
   } catch (error) {
     toast.add({ severity: 'error', summary: t.common.status.error, detail: messageOf(error), life: 4000 })
   } finally {
+    analyzing.value = false
+  }
+}
+
+function analyzeCommon() {
+  return {
+    subjectHint: subjectHint.value,
+    defaultGrade: props.defaultGrade ?? 1
+  }
+}
+
+function stampSource(draftItem: WrongBookAiDraft): WrongBookAiDraft {
+  if (source.value.trim() && !draftItem.source) {
+    draftItem.source = source.value.trim()
+  }
+  return draftItem
+}
+
+async function analyzeOneImage(imageDataUrl: string): Promise<WrongBookAiDraft> {
+  return stampSource(await wrongApi.analyzeImage({ imageBase64: imageDataUrl, ...analyzeCommon() }))
+}
+
+async function openReviewForDrafts(drafts: WrongBookAiDraft[]): Promise<void> {
+  if (drafts.length === 0) {
+    throw new Error('没有可识别的题目')
+  }
+  if (drafts.length === 1) {
+    gateQueue.value = []
+    gateIndex.value = 0
+    draft.value = drafts[0]
+    reviewVisible.value = true
+    return
+  }
+  gateQueue.value = drafts
+  gateIndex.value = 0
+  gateStats.value = { inserted: 0, linked: 0 }
+  draft.value = drafts[0]
+  reviewVisible.value = true
+  toast.add({
+    severity: 'info',
+    summary: t.wrongbook.modeImage,
+    detail: t.wrongbook.importGateProgress(1, drafts.length),
+    life: 2800
+  })
+}
+
+async function onCropConfirm(payload: { mode: 'single' | 'auto'; region: ImageRegion }): Promise<void> {
+  const src = cropSrc.value || imageBase64.value
+  if (!src) return
+  analyzing.value = true
+  try {
+    const cropped = await renderRegionFromSrc(src, payload.region)
+    if (payload.mode === 'auto') {
+      splitPageSrc.value = cropped
+      const split = await wrongApi.splitImage({ imageBase64: cropped })
+      if (!split.questions.length) {
+        throw new Error('没有识别到题目。请检查照片后重试，或改用手工框选。')
+      }
+      splitQuestions.value = split.questions
+      splitTruncated.value = split.truncated
+      splitVisible.value = true
+      return
+    }
+    let finalImage = cropped
+    if (cropParts.value.length > 0) {
+      finalImage = await stackPartDataUrls([...cropParts.value, cropped])
+    }
+    cropParts.value = []
+    awaitingNextPart.value = false
+    imageBase64.value = finalImage
+    imagePreview.value = finalImage
+    await openReviewForDrafts([await analyzeOneImage(finalImage)])
+  } catch (error) {
+    toast.add({ severity: 'error', summary: t.common.status.error, detail: messageOf(error), life: 4000 })
+  } finally {
+    analyzing.value = false
+  }
+}
+
+async function onCropMulti(regions: ImageRegion[]): Promise<void> {
+  const src = cropSrc.value || imageBase64.value
+  if (!src || regions.length === 0) return
+  analyzing.value = true
+  try {
+    const images: string[] = []
+    for (const region of regions) {
+      images.push(await renderRegionFromSrc(src, region))
+    }
+    imagePreview.value = images[0] || imagePreview.value
+    const drafts: WrongBookAiDraft[] = []
+    for (const image of images) {
+      drafts.push(await analyzeOneImage(image))
+    }
+    await openReviewForDrafts(drafts)
+  } catch (error) {
+    toast.add({ severity: 'error', summary: t.common.status.error, detail: messageOf(error), life: 4000 })
+  } finally {
+    analyzing.value = false
+  }
+}
+
+async function onCropAddPart(region: ImageRegion): Promise<void> {
+  const src = cropSrc.value || imageBase64.value
+  if (!src) return
+  try {
+    const part = await renderRegionFromSrc(src, region)
+    cropParts.value = [...cropParts.value, part]
+    awaitingNextPart.value = true
+    toast.add({
+      severity: 'info',
+      summary: t.wrongbook.modeImage,
+      detail: `已暂存第 ${cropParts.value.length} 段，请选择下一张图片继续裁剪`,
+      life: 3200
+    })
+    pickImage()
+  } catch (error) {
+    toast.add({ severity: 'error', summary: t.common.status.error, detail: messageOf(error), life: 3500 })
+  }
+}
+
+function onCropClose(): void {
+  if (!awaitingNextPart.value) return
+  // 取消下一张时仍保留已暂存段，用户可再点「开始识别」继续
+}
+
+function onSplitBack(): void {
+  splitVisible.value = false
+  cropVisible.value = true
+}
+
+async function onSplitConfirm(questions: WrongSplitQuestion[]): Promise<void> {
+  splitConfirming.value = true
+  analyzing.value = true
+  try {
+    const page = await loadHtmlImage(splitPageSrc.value)
+    const images: string[] = []
+    for (const question of questions) {
+      if (!question.regions.length) continue
+      images.push(renderQuestionRegionsToDataUrl(page, question.regions))
+    }
+    if (images.length === 0) {
+      throw new Error('没有可用的题目区域，请改用手工框选。')
+    }
+    splitVisible.value = false
+    const drafts: WrongBookAiDraft[] = []
+    for (const image of images) {
+      drafts.push(await analyzeOneImage(image))
+    }
+    imagePreview.value = images[0]
+    imageBase64.value = images[0]
+    await openReviewForDrafts(drafts)
+  } catch (error) {
+    toast.add({ severity: 'error', summary: t.common.status.error, detail: messageOf(error), life: 4000 })
+  } finally {
+    splitConfirming.value = false
     analyzing.value = false
   }
 }
@@ -719,7 +946,7 @@ function advanceGateOrFinish(): void {
 }
 
 function onGateItemSaved(): void {
-  if (mode.value === 'file' && gateQueue.value.length > 0) {
+  if ((mode.value === 'file' || usingImageGateQueue.value) && gateQueue.value.length > 0) {
     // linked vs created counted loosely as inserted; exact from add result not bubbled — treat as inserted
     gateStats.value.inserted += 1
     advanceGateOrFinish()
