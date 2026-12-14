@@ -3,9 +3,33 @@
  * 用法：node scripts/run-electron-node.cjs .tmp/build-bank.cjs
  */
 const { spawnSync } = require('node:child_process')
+const { existsSync } = require('node:fs')
 const { join } = require('node:path')
 
-const electron = join(__dirname, '..', 'node_modules', 'electron', 'dist', 'electron.exe')
+function resolveElectronBinary() {
+  // Prefer electron package's path helper (cross-platform).
+  try {
+    const fromPkg = require('electron')
+    if (typeof fromPkg === 'string' && existsSync(fromPkg)) return fromPkg
+  } catch {
+    // fall through
+  }
+
+  const dist = join(__dirname, '..', 'node_modules', 'electron', 'dist')
+  const candidates = [
+    join(dist, 'Electron.app', 'Contents', 'MacOS', 'Electron'),
+    join(dist, 'electron'),
+    join(dist, 'electron.exe')
+  ]
+  const hit = candidates.find((p) => existsSync(p))
+  if (!hit) {
+    console.error('找不到 Electron 可执行文件，请先安装依赖：npm install')
+    process.exit(1)
+  }
+  return hit
+}
+
+const electron = resolveElectronBinary()
 const target = process.argv[2]
 
 if (!target) {
