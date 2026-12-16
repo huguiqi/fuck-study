@@ -33,16 +33,6 @@
 
     <!-- Image AI -->
     <div v-show="mode === 'image'" class="pane">
-      <AiStatusBlock
-        :status="status"
-        :status-loading="statusLoading"
-        :mm-status="mmStatus"
-        :mm-polling="mmPolling"
-        :mm-checking="mmChecking"
-        @login="startMiniMaxLogin"
-        @checkin="manualCheckin"
-        @logout="doLogout"
-      />
       <label class="field">
         <span>{{ t.wrongbook.formSubject }}</span>
         <Select
@@ -91,16 +81,6 @@
 
     <!-- Text AI -->
     <div v-show="mode === 'text'" class="pane">
-      <AiStatusBlock
-        :status="status"
-        :status-loading="statusLoading"
-        :mm-status="mmStatus"
-        :mm-polling="mmPolling"
-        :mm-checking="mmChecking"
-        @login="startMiniMaxLogin"
-        @checkin="manualCheckin"
-        @logout="doLogout"
-      />
       <label class="field">
         <span>{{ t.wrongbook.formSubject }}</span>
         <Select
@@ -121,16 +101,6 @@
 
     <!-- Manual：填表 → AI 解答 → AiReviewShell 确认，禁止直存 -->
     <div v-show="mode === 'manual'" class="pane">
-      <AiStatusBlock
-        :status="status"
-        :status-loading="statusLoading"
-        :mm-status="mmStatus"
-        :mm-polling="mmPolling"
-        :mm-checking="mmChecking"
-        @login="startMiniMaxLogin"
-        @checkin="manualCheckin"
-        @logout="doLogout"
-      />
       <p class="muted small">{{ t.wrongbook.manualGateHint }}</p>
       <WrongBookAddDialog
         v-if="visible"
@@ -317,7 +287,6 @@ import type {
   WrongBookImportResult
 } from '@shared/types'
 import WrongBookAddDialog from '@/components/wrongbook/WrongBookAddDialog.vue'
-import AiStatusBlock from '@/components/wrongbook/AiStatusBlock.vue'
 import AiReviewShell from '@/components/wrongbook/review/AiReviewShell.vue'
 import { buildMediaFromImportDraft } from '@/lib/compose-import-images'
 
@@ -360,12 +329,7 @@ const subjectHint = computed(() => {
 })
 
 /* —— AI shared —— */
-const statusLoading = ref(false)
 const status = ref<WrongBookAiStatus | null>(null)
-const mmStatus = ref<Awaited<ReturnType<typeof wrongApi.minimaxCodeStatus>> | null>(null)
-const mmPolling = ref(false)
-const mmChecking = ref(false)
-let pollTimer: ReturnType<typeof setInterval> | null = null
 
 const questionText = ref('')
 const imageBase64 = ref('')
@@ -434,7 +398,6 @@ async function fileToBase64(file: File): Promise<string> {
 
 watch(visible, (open) => {
   if (!open) {
-    stopPoll()
     removePasteListener()
     return
   }
@@ -461,7 +424,6 @@ function resetShell(): void {
 }
 
 function onHide(): void {
-  stopPoll()
   removePasteListener()
 }
 
@@ -578,12 +540,10 @@ async function applyImageFile(file: File): Promise<void> {
   reader.readAsDataURL(file)
 }
 
-/* —— AI status / MiniMax —— */
+/* —— AI status（仅用于 canAnalyze 门禁） —— */
 async function loadStatus(): Promise<void> {
-  statusLoading.value = true
   try {
     status.value = await wrongApi.aiStatus()
-    mmStatus.value = await wrongApi.minimaxCodeStatus('cn')
   } catch (error) {
     status.value = {
       configured: false,
@@ -592,76 +552,7 @@ async function loadStatus(): Promise<void> {
       baseUrl: '',
       hint: error instanceof Error ? error.message : t.wrongbook.aiNotConfigured
     }
-  } finally {
-    statusLoading.value = false
   }
-}
-
-function stopPoll(): void {
-  if (pollTimer) {
-    clearInterval(pollTimer)
-    pollTimer = null
-  }
-  mmPolling.value = false
-}
-
-async function startMiniMaxLogin(): Promise<void> {
-  stopPoll()
-  try {
-    const login = await wrongApi.minimaxCodeLoginStart('cn')
-    mmPolling.value = true
-    pollTimer = setInterval(() => {
-      void (async () => {
-        try {
-          const result = await wrongApi.minimaxCodeLoginPoll('cn')
-          if (result.status === 'ok') {
-            stopPoll()
-            await loadStatus()
-            toast.add({
-              severity: 'success',
-              summary: t.wrongbook.minimaxCode,
-              detail: t.wrongbook.minimaxLoggedIn,
-              life: 2200
-            })
-          } else if (result.status === 'expired' || result.status === 'denied') {
-            stopPoll()
-            toast.add({ severity: 'warn', summary: t.wrongbook.minimaxCode, detail: result.status, life: 3000 })
-          }
-        } catch (error) {
-          stopPoll()
-          toast.add({ severity: 'error', summary: t.common.status.error, detail: messageOf(error), life: 3500 })
-        }
-      })()
-    }, Math.max(2000, login.intervalMs || 3000))
-  } catch (error) {
-    toast.add({ severity: 'error', summary: t.common.status.error, detail: messageOf(error), life: 3500 })
-  }
-}
-
-async function manualCheckin(): Promise<void> {
-  mmChecking.value = true
-  try {
-    const record = await wrongApi.minimaxCodeCheckin('cn')
-    await loadStatus()
-    toast.add({
-      severity: record.status === 'failed' ? 'error' : 'success',
-      summary: t.wrongbook.minimaxCheckin,
-      detail:
-        record.status === 'failed'
-          ? record.error || record.status
-          : `${record.status}${record.points != null ? ` · ${record.points}` : ''}`,
-      life: 2800
-    })
-  } catch (error) {
-    toast.add({ severity: 'error', summary: t.common.status.error, detail: messageOf(error), life: 3500 })
-  } finally {
-    mmChecking.value = false
-  }
-}
-
-async function doLogout(): Promise<void> {
-  await wrongApi.minimaxCodeLogout('cn')
-  await loadStatus()
 }
 
 async function runAnalyze(): Promise<void> {
@@ -981,7 +872,6 @@ async function confirmImport(): Promise<void> {
 }
 
 onBeforeUnmount(() => {
-  stopPoll()
   removePasteListener()
 })
 </script>
