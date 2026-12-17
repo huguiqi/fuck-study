@@ -262,6 +262,12 @@ export const wrongAnalyzeImageSchema = z.object({
   userId: z.number().int().positive().optional()
 })
 
+/** 照片自动分题：送入已裁好的试卷区域图 */
+export const wrongSplitImageSchema = z.object({
+  imageBase64: z.string().min(32, '图片数据为空'),
+  userId: z.number().int().positive().optional()
+})
+
 export const wrongAnalyzeTextSchema = z.object({
   questionText: z.string().trim().min(1, '题干不能为空').max(20000),
   subjectHint: z.string().max(100).nullable().optional(),
