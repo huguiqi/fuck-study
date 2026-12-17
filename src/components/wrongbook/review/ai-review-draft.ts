@@ -1,4 +1,4 @@
-import type { WrongBookAiDraft } from '@shared/types'
+import type { MistakeStatus, WrongBookAiDraft } from '@shared/types'
 
 export interface AiReviewLocalDraft {
   savedAt: string
@@ -14,6 +14,9 @@ export interface AiReviewLocalDraft {
     solution: string
     source: string
     knowledgePoints: string[]
+    wrongAnswerText?: string
+    mistakeAnalysis?: string
+    mistakeStatus?: MistakeStatus
   }
 }
 

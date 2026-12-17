@@ -796,6 +796,7 @@ async function buildGateDrafts(
             : draftItem.knowledgePoints,
           wrongAnswerText: analyzed.wrongAnswerText,
           mistakeAnalysis: analyzed.mistakeAnalysis,
+          mistakeStatus: analyzed.mistakeStatus,
           skippedAi: false,
           media: draftItem.media ?? analyzed.media
         }
