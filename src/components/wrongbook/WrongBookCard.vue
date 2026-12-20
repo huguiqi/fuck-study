@@ -8,6 +8,11 @@
           :severity="difficultySeverity(item.question.difficulty)"
         />
         <Tag v-if="isCustomQuestionId(item.question.id)" :value="t.common.generated" severity="info" />
+        <Tag
+          v-if="item.mistakeStatus === 'wrong_attempt' || (item.wrongAnswerText || '').trim()"
+          :value="t.wrongbook.mistakeStatusWrong"
+          severity="warn"
+        />
         <span class="subject-name">{{ subjectName }}</span>
         <Tag v-if="item.mastered" :value="t.wrongbook.statusMastered" severity="success" />
       </div>

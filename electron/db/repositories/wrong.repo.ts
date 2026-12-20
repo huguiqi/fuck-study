@@ -1,5 +1,6 @@
 import { getDb } from '../connection'
-import { CUSTOM_QUESTION_ID_BASE } from '../../../shared/constants'
+import { CUSTOM_QUESTION_ID_BASE, isCustomQuestionId } from '../../../shared/constants'
+import { normalizeMistakeStatusForSave } from '../../../shared/mistake-status'
 import {
   fillEmptyQuestionMediaOnLink,
   findDuplicateQuestion,
@@ -15,13 +16,16 @@ import {
   resolveKnowledgeForArchive
 } from './knowledge-archive.repo'
 import type {
+  MistakeStatus,
   QuestionAnswer,
+  QuestionType,
   WrongBookAddInput,
   WrongBookAddResult,
   WrongBookDuplicateHit,
   WrongBookFilter,
   WrongBookItem,
-  WrongBookPage
+  WrongBookPage,
+  WrongBookUpdateFieldsInput
 } from '../../../shared/types'
 
 export function pageWrongBook(filter: WrongBookFilter): WrongBookPage {
@@ -62,6 +66,9 @@ export function pageWrongBook(filter: WrongBookFilter): WrongBookPage {
   const rows = db
     .prepare(
       `SELECT wb.id AS wb_id, wb.wrong_count, wb.last_wrong_at, wb.mastered,
+              COALESCE(wb.wrong_answer_text, '') AS wrong_answer_text,
+              COALESCE(wb.mistake_analysis, '') AS mistake_analysis,
+              COALESCE(wb.mistake_status, 'unknown') AS mistake_status,
               COALESCE(q.id, cq.id + ${CUSTOM_QUESTION_ID_BASE}) AS id,
               COALESCE(q.subject_id, cq.subject_id) AS subject_id,
               COALESCE(q.stage, 'primary') AS stage,
@@ -89,6 +96,9 @@ export function pageWrongBook(filter: WrongBookFilter): WrongBookPage {
     wrong_count: number
     last_wrong_at: string
     mastered: number
+    wrong_answer_text: string
+    mistake_analysis: string
+    mistake_status: string
   })[]
 
   const items: WrongBookItem[] = rows.map((row) => ({
@@ -96,34 +106,158 @@ export function pageWrongBook(filter: WrongBookFilter): WrongBookPage {
     question: mapQuestion(row as unknown as QuestionRow),
     wrongCount: row.wrong_count,
     lastWrongAt: row.last_wrong_at,
-    mastered: Boolean(row.mastered)
+    mastered: Boolean(row.mastered),
+    wrongAnswerText: row.wrong_answer_text || '',
+    mistakeAnalysis: row.mistake_analysis || '',
+    mistakeStatus: normalizeMistakeStatusForSave(row.mistake_status, row.wrong_answer_text)
   }))
 
   return { items, total }
 }
 
-function loadWrongBookItem(userId: number, questionId: number): WrongBookItem {
-  const row = getDb()
-    .prepare(
-      `SELECT wb.id AS wb_id, wb.wrong_count, wb.last_wrong_at, wb.mastered
-       FROM wrong_book wb
-       WHERE wb.user_id = ? AND wb.question_id = ?`
-    )
-    .get(userId, questionId) as
-    | { wb_id: number; wrong_count: number; last_wrong_at: string; mastered: number }
-    | undefined
+type WrongBookRow = {
+  wb_id: number
+  wrong_count: number
+  last_wrong_at: string
+  mastered: number
+  wrong_answer_text: string
+  mistake_analysis: string
+  mistake_status: string
+  question_id: number
+}
 
-  if (!row) throw new Error('写入错题本失败')
-  const question = getQuestion(questionId)
-  if (!question) throw new Error('题目不存在')
-
+function mapWrongBookRow(row: WrongBookRow, question: WrongBookItem['question']): WrongBookItem {
   return {
     id: row.wb_id,
     question,
     wrongCount: row.wrong_count,
     lastWrongAt: row.last_wrong_at,
-    mastered: Boolean(row.mastered)
+    mastered: Boolean(row.mastered),
+    wrongAnswerText: row.wrong_answer_text || '',
+    mistakeAnalysis: row.mistake_analysis || '',
+    mistakeStatus: normalizeMistakeStatusForSave(row.mistake_status, row.wrong_answer_text)
   }
+}
+
+function loadWrongBookItem(userId: number, questionId: number): WrongBookItem {
+  const row = getDb()
+    .prepare(
+      `SELECT wb.id AS wb_id, wb.question_id, wb.wrong_count, wb.last_wrong_at, wb.mastered,
+              COALESCE(wb.wrong_answer_text, '') AS wrong_answer_text,
+              COALESCE(wb.mistake_analysis, '') AS mistake_analysis,
+              COALESCE(wb.mistake_status, 'unknown') AS mistake_status
+       FROM wrong_book wb
+       WHERE wb.user_id = ? AND wb.question_id = ?`
+    )
+    .get(userId, questionId) as WrongBookRow | undefined
+
+  if (!row) throw new Error('写入错题本失败')
+  const question = getQuestion(questionId)
+  if (!question) throw new Error('题目不存在')
+
+  return mapWrongBookRow(row, question)
+}
+
+function loadWrongBookItemById(userId: number, id: number): WrongBookItem {
+  const row = getDb()
+    .prepare(
+      `SELECT wb.id AS wb_id, wb.question_id, wb.wrong_count, wb.last_wrong_at, wb.mastered,
+              COALESCE(wb.wrong_answer_text, '') AS wrong_answer_text,
+              COALESCE(wb.mistake_analysis, '') AS mistake_analysis,
+              COALESCE(wb.mistake_status, 'unknown') AS mistake_status
+       FROM wrong_book wb
+       WHERE wb.id = ? AND wb.user_id = ?`
+    )
+    .get(id, userId) as WrongBookRow | undefined
+
+  if (!row) throw new Error('错题不存在')
+  const question = getQuestion(row.question_id)
+  if (!question) throw new Error('题目不存在')
+  return mapWrongBookRow(row, question)
+}
+
+function applyMistakeFields(
+  userId: number,
+  questionId: number,
+  fields: {
+    wrongAnswerText?: string | null
+    mistakeAnalysis?: string | null
+    mistakeStatus?: MistakeStatus | null
+  }
+): void {
+  const wrongAnswerText = (fields.wrongAnswerText ?? '').trim()
+  const mistakeAnalysis = (fields.mistakeAnalysis ?? '').trim()
+  const mistakeStatus = normalizeMistakeStatusForSave(fields.mistakeStatus, wrongAnswerText)
+  getDb()
+    .prepare(
+      `UPDATE wrong_book
+       SET wrong_answer_text = ?, mistake_analysis = ?, mistake_status = ?
+       WHERE user_id = ? AND question_id = ?`
+    )
+    .run(wrongAnswerText, mistakeAnalysis, mistakeStatus, userId, questionId)
+}
+
+/** 按题型把参考答案文本写回 question.answer */
+function answerFromText(type: QuestionType, text: string): QuestionAnswer {
+  const trimmed = text.trim()
+  if (type === 'single' || type === 'judge') {
+    const value = Number(trimmed)
+    return Number.isInteger(value) && value >= 0 ? value : trimmed
+  }
+  if (type === 'multiple') {
+    const values = trimmed
+      .split(/[,|，]/)
+      .map((part) => part.trim())
+      .filter(Boolean)
+      .map((part) => Number(part))
+    if (values.length > 0 && values.every((value) => Number.isInteger(value) && value >= 0)) {
+      return values
+    }
+  }
+  if (type === 'fill' || type === 'cloze' || type === 'sorting') {
+    const values = trimmed
+      .split('|')
+      .map((part) => part.trim())
+      .filter(Boolean)
+    if (values.length > 0) return values
+  }
+  if (type === 'calculation') {
+    const value = Number(trimmed)
+    return Number.isFinite(value) ? value : trimmed
+  }
+  return { reference: trimmed, keywords: [] }
+}
+
+function updateQuestionAnswerSolution(
+  questionId: number,
+  answerText: string | null | undefined,
+  solution: string | null | undefined
+): void {
+  if (answerText === undefined && solution === undefined) return
+  const question = getQuestion(questionId)
+  if (!question) throw new Error('题目不存在')
+
+  const nextAnswer =
+    answerText === undefined ? question.answer : answerFromText(question.type, answerText ?? '')
+  const nextSolution =
+    solution === undefined ? question.solution : solution === null ? null : solution.trim() || null
+
+  const db = getDb()
+  if (isCustomQuestionId(questionId)) {
+    const customId = questionId - CUSTOM_QUESTION_ID_BASE
+    db.prepare('UPDATE custom_question SET answer = ?, solution = ? WHERE id = ?').run(
+      JSON.stringify(nextAnswer),
+      nextSolution,
+      customId
+    )
+    return
+  }
+
+  db.prepare(
+    `UPDATE bank.question
+     SET answer = ?, solution = ?, updated_at = datetime('now','localtime')
+     WHERE id = ?`
+  ).run(JSON.stringify(nextAnswer), nextSolution, questionId)
 }
 
 function mediaFromInput(input: WrongBookAddInput) {
@@ -223,12 +357,62 @@ export function addWrongEntry(input: WrongBookAddInput): WrongBookAddResult {
 
   markWrong(input.userId, questionId)
 
+  // 错答/错因落 wrong_book（link 已有题也刷新本行）
+  if (
+    input.wrongAnswerText !== undefined ||
+    input.mistakeAnalysis !== undefined ||
+    input.mistakeStatus !== undefined
+  ) {
+    applyMistakeFields(input.userId, questionId, {
+      wrongAnswerText: input.wrongAnswerText,
+      mistakeAnalysis: input.mistakeAnalysis,
+      mistakeStatus: input.mistakeStatus
+    })
+  }
+
   const item = loadWrongBookItem(input.userId, questionId)
   return {
     ...item,
     linked: linkMode !== 'created',
     linkMode
   }
+}
+
+/**
+ * 详情编辑：答析写 question；错答/错因/状态写 wrong_book。
+ * 仅更新传入字段；重新生成完整解答应只传 answerText + solution。
+ */
+export function updateWrongBookFields(input: WrongBookUpdateFieldsInput): WrongBookItem {
+  const existing = loadWrongBookItemById(input.userId, input.id)
+  const questionId = existing.question.id
+
+  if (input.answerText !== undefined || input.solution !== undefined) {
+    updateQuestionAnswerSolution(questionId, input.answerText, input.solution)
+  }
+
+  if (
+    input.wrongAnswerText !== undefined ||
+    input.mistakeAnalysis !== undefined ||
+    input.mistakeStatus !== undefined
+  ) {
+    const nextWrong =
+      input.wrongAnswerText !== undefined
+        ? input.wrongAnswerText
+        : (existing.wrongAnswerText ?? '')
+    const nextAnalysis =
+      input.mistakeAnalysis !== undefined
+        ? input.mistakeAnalysis
+        : (existing.mistakeAnalysis ?? '')
+    const nextStatus =
+      input.mistakeStatus !== undefined ? input.mistakeStatus : existing.mistakeStatus
+    applyMistakeFields(input.userId, questionId, {
+      wrongAnswerText: nextWrong,
+      mistakeAnalysis: nextAnalysis,
+      mistakeStatus: nextStatus
+    })
+  }
+
+  return loadWrongBookItemById(input.userId, input.id)
 }
 
 export function findWrongDuplicate(input: {

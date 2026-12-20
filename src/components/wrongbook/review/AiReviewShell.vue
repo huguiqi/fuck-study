@@ -95,6 +95,38 @@
           <span>{{ t.wrongbook.formSolution }}</span>
           <Textarea v-model="form.solution" rows="6" auto-resize />
         </label>
+
+        <label class="field">
+          <span>{{ t.wrongbook.formWrongAnswer }}</span>
+          <Textarea
+            v-model="form.wrongAnswerText"
+            rows="4"
+            auto-resize
+            :placeholder="t.wrongbook.formWrongAnswerHint"
+            @update:model-value="onWrongAnswerChange"
+          />
+        </label>
+
+        <label class="field">
+          <span>{{ t.wrongbook.formMistakeAnalysis }}</span>
+          <Textarea
+            v-model="form.mistakeAnalysis"
+            rows="4"
+            auto-resize
+            :placeholder="t.wrongbook.formMistakeAnalysisHint"
+          />
+        </label>
+
+        <label class="field">
+          <span>{{ t.wrongbook.formMistakeStatus }}</span>
+          <Select
+            v-model="form.mistakeStatus"
+            :options="mistakeStatusOptions"
+            option-label="label"
+            option-value="value"
+            size="small"
+          />
+        </label>
       </div>
 
       <AiReviewPreviewPane
@@ -102,6 +134,9 @@
         :stem="form.stem"
         :answer-text="form.answerText"
         :solution="form.solution"
+        :wrong-answer-text="form.wrongAnswerText"
+        :mistake-analysis="form.mistakeAnalysis"
+        :mistake-status="form.mistakeStatus"
         :draft="previewDraft"
       />
     </div>
@@ -143,6 +178,12 @@ import { useToast } from 'primevue/usetoast'
 import { contentApi, wrongApi } from '@/api'
 import { t } from '@/i18n'
 import { ALL_TYPES, GRADE_LABEL } from '@shared/constants'
+import {
+  getMistakeStatusLabel,
+  normalizeMistakeStatus,
+  normalizeMistakeStatusForSave,
+  type MistakeStatus
+} from '@shared/mistake-status'
 import type {
   KnowledgePoint,
   QuestionAnswer,
@@ -168,6 +209,9 @@ interface ReviewForm {
   answerText: string
   solution: string
   source: string
+  wrongAnswerText: string
+  mistakeAnalysis: string
+  mistakeStatus: MistakeStatus
 }
 
 const props = defineProps<{
@@ -200,6 +244,9 @@ const typeOptions = ALL_TYPES.filter((value) => value !== 'pinyin_word').map((va
   value
 }))
 const difficultyOptions = [1, 2, 3].map((value) => ({ label: t.common.difficulty[value], value }))
+const mistakeStatusOptions = (
+  ['wrong_attempt', 'not_attempted', 'unknown'] as MistakeStatus[]
+).map((value) => ({ label: getMistakeStatusLabel(value), value }))
 const subjectOptions = computed(() =>
   props.subjects.map((subject) => ({ label: subject.name, value: subject.id }))
 )
@@ -214,6 +261,9 @@ const previewDraft = computed<WrongBookAiDraft | null>(() => {
     stem: form.stem,
     answerText: form.answerText,
     solution: form.solution,
+    wrongAnswerText: form.wrongAnswerText,
+    mistakeAnalysis: form.mistakeAnalysis,
+    mistakeStatus: form.mistakeStatus,
     knowledgePoints: knowledgePoints.value
   }
 })
@@ -245,8 +295,15 @@ function emptyForm(): ReviewForm {
     stem: '',
     answerText: '',
     solution: '',
-    source: ''
+    source: '',
+    wrongAnswerText: '',
+    mistakeAnalysis: '',
+    mistakeStatus: 'unknown'
   }
+}
+
+function onWrongAnswerChange(): void {
+  form.mistakeStatus = normalizeMistakeStatusForSave(form.mistakeStatus, form.wrongAnswerText)
 }
 
 function flattenNames(list: KnowledgePoint[]): string[] {
@@ -287,6 +344,12 @@ function resetFromDraft(draft?: WrongBookAiDraft | null): void {
   form.answerText = draft.answerText ?? ''
   form.solution = draft.solution ?? ''
   form.source = draft.source ?? ''
+  form.wrongAnswerText = draft.wrongAnswerText ?? ''
+  form.mistakeAnalysis = draft.mistakeAnalysis ?? ''
+  form.mistakeStatus = normalizeMistakeStatusForSave(
+    draft.mistakeStatus,
+    draft.wrongAnswerText
+  )
   knowledgePoints.value = [...(draft.knowledgePoints ?? [])]
   void loadKnowledge()
 }
@@ -414,6 +477,16 @@ async function runReanswer(): Promise<void> {
     })
     form.answerText = result.answerText ?? form.answerText
     form.solution = result.solution ?? form.solution
+    if (result.wrongAnswerText !== undefined) {
+      form.wrongAnswerText = result.wrongAnswerText ?? ''
+    }
+    if (result.mistakeAnalysis !== undefined) {
+      form.mistakeAnalysis = result.mistakeAnalysis ?? ''
+    }
+    form.mistakeStatus = normalizeMistakeStatusForSave(
+      result.mistakeStatus ?? form.mistakeStatus,
+      form.wrongAnswerText
+    )
     if (result.type) form.type = result.type
     if (result.difficulty) form.difficulty = result.difficulty
     if (result.knowledgePoints?.length) knowledgePoints.value = [...result.knowledgePoints]
@@ -421,6 +494,9 @@ async function runReanswer(): Promise<void> {
       ...(liveDraft.value || props.draft || { stem }),
       ...result,
       stem,
+      wrongAnswerText: form.wrongAnswerText,
+      mistakeAnalysis: form.mistakeAnalysis,
+      mistakeStatus: form.mistakeStatus,
       originalImage:
         liveDraft.value?.originalImage ||
         props.draft?.originalImage ||
@@ -452,7 +528,10 @@ function saveLocalDraft(): void {
     difficulty: form.difficulty,
     grade: form.grade,
     subjectName: subjectHint.value || undefined,
-    knowledgePoints: [...knowledgePoints.value]
+    knowledgePoints: [...knowledgePoints.value],
+    wrongAnswerText: form.wrongAnswerText,
+    mistakeAnalysis: form.mistakeAnalysis,
+    mistakeStatus: form.mistakeStatus
   }
   saveAiReviewDraft(props.userId, {
     draft,
@@ -465,7 +544,10 @@ function saveLocalDraft(): void {
       answerText: form.answerText,
       solution: form.solution,
       source: form.source,
-      knowledgePoints: [...knowledgePoints.value]
+      knowledgePoints: [...knowledgePoints.value],
+      wrongAnswerText: form.wrongAnswerText,
+      mistakeAnalysis: form.mistakeAnalysis,
+      mistakeStatus: form.mistakeStatus
     }
   })
   hasLocalDraft.value = true
@@ -489,6 +571,12 @@ function restoreLocalDraft(): void {
   form.answerText = local.form.answerText
   form.solution = local.form.solution
   form.source = local.form.source
+  form.wrongAnswerText = local.form.wrongAnswerText ?? ''
+  form.mistakeAnalysis = local.form.mistakeAnalysis ?? ''
+  form.mistakeStatus = normalizeMistakeStatus(
+    local.form.mistakeStatus ?? local.draft.mistakeStatus
+  )
+  form.mistakeStatus = normalizeMistakeStatusForSave(form.mistakeStatus, form.wrongAnswerText)
   knowledgePoints.value = [...local.form.knowledgePoints]
   void loadKnowledge()
 }
@@ -538,7 +626,10 @@ async function confirmSave(): Promise<void> {
     solution: form.solution.trim() || null,
     source: form.source.trim() || null,
     existingQuestionId: draftMedia?.existingQuestionId ?? null,
-    media: mediaPayload
+    media: mediaPayload,
+    wrongAnswerText: form.wrongAnswerText.trim() || '',
+    mistakeAnalysis: form.mistakeAnalysis.trim() || '',
+    mistakeStatus: normalizeMistakeStatusForSave(form.mistakeStatus, form.wrongAnswerText)
   }
 
   saving.value = true

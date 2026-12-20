@@ -50,6 +50,7 @@ import {
   pageWrongBook,
   removeWrong,
   setMastered,
+  updateWrongBookFields,
   wrongSummary
 } from './db/repositories/wrong.repo'
 import {
@@ -154,6 +155,7 @@ import {
   wrongAddSchema,
   wrongFilterSchema,
   wrongFindDuplicateSchema,
+  wrongUpdateFieldsSchema,
   wrongAnalyzeImageSchema,
   wrongAnalyzeTextSchema,
   wrongSplitImageSchema,
@@ -406,6 +408,12 @@ export function registerIpcHandlers(): void {
 
   handle(IPC.wrongAdd, (payload) =>
     addWrongEntry(validate(wrongAddSchema, payload) as Parameters<typeof addWrongEntry>[0])
+  )
+
+  handle(IPC.wrongUpdateFields, (payload) =>
+    updateWrongBookFields(
+      validate(wrongUpdateFieldsSchema, payload) as Parameters<typeof updateWrongBookFields>[0]
+    )
   )
 
   handle(IPC.wrongImportPreview, (payload) => {

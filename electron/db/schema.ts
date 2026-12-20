@@ -298,6 +298,9 @@ CREATE TABLE IF NOT EXISTS wrong_book (
   wrong_count   INTEGER NOT NULL DEFAULT 1,
   last_wrong_at TEXT NOT NULL DEFAULT (datetime('now','localtime')),
   mastered      INTEGER NOT NULL DEFAULT 0,
+  wrong_answer_text TEXT NOT NULL DEFAULT '',
+  mistake_analysis  TEXT NOT NULL DEFAULT '',
+  mistake_status    TEXT NOT NULL DEFAULT 'unknown',
   UNIQUE(user_id, question_id)
 );
 

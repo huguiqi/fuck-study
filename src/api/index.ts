@@ -54,6 +54,7 @@ import type {
   UserAiProviderView,
   WrongBookAddInput,
   WrongBookAddResult,
+  WrongBookUpdateFieldsInput,
   WrongBookAiDraft,
   WrongBookAiStatus,
   WrongBookDuplicateHit,
@@ -236,6 +237,8 @@ export const examApi = {
 export const wrongApi = {
   page: (filter: WrongBookFilter) => invoke<WrongBookPage>(IPC.wrongPage, filter),
   add: (input: WrongBookAddInput) => invoke<WrongBookAddResult>(IPC.wrongAdd, input),
+  updateFields: (input: WrongBookUpdateFieldsInput) =>
+    invoke<WrongBookItem>(IPC.wrongUpdateFields, input),
   findDuplicate: (input: {
     subjectId: number
     grade: number

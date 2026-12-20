@@ -164,6 +164,25 @@ function migrateUserColumns(target: Database.Database): void {
     target.exec('ALTER TABLE print_template ADD COLUMN user_id INTEGER')
   }
   target.exec('CREATE INDEX IF NOT EXISTS idx_print_template_user ON print_template(user_id)')
+  migrateWrongBookMistakeColumns(target)
+}
+
+/** 错题本：错误解答原文 / 错因分析 / 作答状态（入本行语义） */
+function migrateWrongBookMistakeColumns(target: Database.Database): void {
+  if (!hasTable(target, 'wrong_book')) return
+  const columns = new Set(
+    (target.prepare('PRAGMA table_info(wrong_book)').all() as { name: string }[]).map(
+      (row) => row.name
+    )
+  )
+  const addColumn = (name: string, ddl: string): void => {
+    if (columns.has(name)) return
+    target.exec(`ALTER TABLE wrong_book ADD COLUMN ${ddl}`)
+    columns.add(name)
+  }
+  addColumn('wrong_answer_text', "wrong_answer_text TEXT NOT NULL DEFAULT ''")
+  addColumn('mistake_analysis', "mistake_analysis TEXT NOT NULL DEFAULT ''")
+  addColumn('mistake_status', "mistake_status TEXT NOT NULL DEFAULT 'unknown'")
 }
 
 function bankTableColumns(target: Database.Database, table: string): Set<string> {
