@@ -64,6 +64,7 @@ import {
   reanswerWrongQuestion,
   suggestKnowledgeTags
 } from './ai/wrong-analyze'
+import { splitWrongImage } from './ai/wrong-split'
 import {
   getUserAiProvider,
   listAiProviders,
@@ -155,6 +156,7 @@ import {
   wrongFindDuplicateSchema,
   wrongAnalyzeImageSchema,
   wrongAnalyzeTextSchema,
+  wrongSplitImageSchema,
   wrongReanswerSchema,
   wrongSuggestKnowledgeTagsSchema,
   wrongAiStatusSchema,
@@ -444,6 +446,11 @@ export function registerIpcHandlers(): void {
   handle(IPC.wrongAnalyzeImage, (payload) => {
     const input = validate(wrongAnalyzeImageSchema, payload)
     return analyzeWrongImage(input)
+  })
+
+  handle(IPC.wrongSplitImage, (payload) => {
+    const input = validate(wrongSplitImageSchema, payload)
+    return splitWrongImage(input)
   })
 
   handle(IPC.wrongAnalyzeText, (payload) => {

@@ -46,6 +46,8 @@ export const IPC = {
   wrongAiStatus: 'wrong:aiStatus',
   wrongAnalyzeImage: 'wrong:analyzeImage',
   wrongAnalyzeText: 'wrong:analyzeText',
+  /** 照片自动分题（vision LLM，返回 0～1 regions） */
+  wrongSplitImage: 'wrong:splitImage',
   /** 校验页「重新解答」：按校正后题干 reanswer（保留已有图字段） */
   wrongReanswer: 'wrong:reanswer',
   /** 仅识别知识点（对齐 WN AI 识别标签 preview） */
