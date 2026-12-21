@@ -10,6 +10,15 @@
   >
     <p class="shell-hint">{{ t.wrongbook.unifiedHint }}</p>
 
+    <div
+      v-if="recognizePrompt"
+      class="recognize-prompt"
+      role="alert"
+    >
+      <strong>{{ recognizePrompt.title }}</strong>
+      <p>{{ t.wrongbook.recognizeEmptyReason }}：{{ recognizePrompt.reason }}</p>
+    </div>
+
     <div class="mode-tabs" role="tablist">
       <button
         v-for="tab in modeTabs"
@@ -284,13 +293,15 @@
     :questions="splitQuestions"
     :truncated="splitTruncated"
     :confirming="splitConfirming"
+    :error-title="recognizePrompt?.title ?? ''"
+    :error-reason="recognizePrompt?.reason ?? ''"
     @back="onSplitBack"
     @confirm="onSplitConfirm"
   />
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import Button from 'primevue/button'
 import Dialog from 'primevue/dialog'
 import InputText from 'primevue/inputtext'
@@ -374,6 +385,7 @@ const pasting = ref(false)
 const analyzing = ref(false)
 const reviewVisible = ref(false)
 const draft = ref<WrongBookAiDraft | null>(null)
+const recognizePrompt = ref<{ title: string; reason: string } | null>(null)
 
 /** 裁剪弹窗 */
 const cropVisible = ref(false)
@@ -468,6 +480,7 @@ function resetShell(): void {
   imageBase64.value = ''
   imagePreview.value = ''
   draft.value = null
+  recognizePrompt.value = null
   cropVisible.value = false
   cropSrc.value = ''
   cropParts.value = []
@@ -491,6 +504,38 @@ function onHide(): void {
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : t.common.status.error
+}
+
+function clearRecognizePrompt(): void {
+  recognizePrompt.value = null
+}
+
+function reportRecognizeFailure(reason: string): void {
+  recognizePrompt.value = {
+    title: t.wrongbook.recognizeEmptyTitle,
+    reason: reason.trim() || t.wrongbook.recognizeEmptyUnknown
+  }
+}
+
+function isEmptyRecognizeDraft(item: WrongBookAiDraft | null | undefined): boolean {
+  if (!item) return true
+  return !String(item.stem ?? '').trim()
+}
+
+function emptyRecognizeReason(item: WrongBookAiDraft | null | undefined): string {
+  if (!item) return t.wrongbook.recognizeEmptyUnknown
+  if (!String(item.stem ?? '').trim()) return t.wrongbook.recognizeEmptyMissingStem
+  return t.wrongbook.recognizeEmptyUnknown
+}
+
+async function ensureReviewOpened(): Promise<boolean> {
+  await nextTick()
+  if (reviewVisible.value) {
+    clearRecognizePrompt()
+    return true
+  }
+  reportRecognizeFailure(t.wrongbook.recognizeNoReview)
+  return false
 }
 
 function cell(value: unknown): string {
@@ -631,6 +676,7 @@ async function runAnalyze(): Promise<void> {
     return
   }
   analyzing.value = true
+  clearRecognizePrompt()
   try {
     const common = {
       subjectHint: subjectHint.value,
@@ -640,14 +686,19 @@ async function runAnalyze(): Promise<void> {
       questionText: questionText.value.trim(),
       ...common
     })
+    if (isEmptyRecognizeDraft(analyzed)) {
+      reportRecognizeFailure(emptyRecognizeReason(analyzed))
+      return
+    }
     if (source.value.trim() && !analyzed.source) {
       analyzed.source = source.value.trim()
     }
     draft.value = analyzed
     gateQueue.value = []
     reviewVisible.value = true
+    await ensureReviewOpened()
   } catch (error) {
-    toast.add({ severity: 'error', summary: t.common.status.error, detail: messageOf(error), life: 4000 })
+    reportRecognizeFailure(messageOf(error))
   } finally {
     analyzing.value = false
   }
@@ -668,18 +719,27 @@ function stampSource(draftItem: WrongBookAiDraft): WrongBookAiDraft {
 }
 
 async function analyzeOneImage(imageDataUrl: string): Promise<WrongBookAiDraft> {
-  return stampSource(await wrongApi.analyzeImage({ imageBase64: imageDataUrl, ...analyzeCommon() }))
+  const analyzed = stampSource(await wrongApi.analyzeImage({ imageBase64: imageDataUrl, ...analyzeCommon() }))
+  if (isEmptyRecognizeDraft(analyzed)) {
+    throw new Error(emptyRecognizeReason(analyzed))
+  }
+  return analyzed
 }
 
 async function openReviewForDrafts(drafts: WrongBookAiDraft[]): Promise<void> {
   if (drafts.length === 0) {
     throw new Error('没有可识别的题目')
   }
+  const empty = drafts.find((item) => isEmptyRecognizeDraft(item))
+  if (empty) {
+    throw new Error(emptyRecognizeReason(empty))
+  }
   if (drafts.length === 1) {
     gateQueue.value = []
     gateIndex.value = 0
     draft.value = drafts[0]
     reviewVisible.value = true
+    await ensureReviewOpened()
     return
   }
   gateQueue.value = drafts
@@ -693,12 +753,17 @@ async function openReviewForDrafts(drafts: WrongBookAiDraft[]): Promise<void> {
     detail: t.wrongbook.importGateProgress(1, drafts.length),
     life: 2800
   })
+  await ensureReviewOpened()
 }
 
 async function onCropConfirm(payload: { mode: 'single' | 'auto'; region: ImageRegion }): Promise<void> {
   const src = cropSrc.value || imageBase64.value
-  if (!src) return
+  if (!src) {
+    reportRecognizeFailure(t.wrongbook.recognizeMissingImage)
+    return
+  }
   analyzing.value = true
+  clearRecognizePrompt()
   try {
     const cropped = await renderRegionFromSrc(src, payload.region)
     if (payload.mode === 'auto') {
@@ -722,9 +787,12 @@ async function onCropConfirm(payload: { mode: 'single' | 'auto'; region: ImageRe
     imagePreview.value = finalImage
     await openReviewForDrafts([await analyzeOneImage(finalImage)])
   } catch (error) {
-    toast.add({ severity: 'error', summary: t.common.status.error, detail: messageOf(error), life: 4000 })
+    reportRecognizeFailure(messageOf(error))
   } finally {
     analyzing.value = false
+    if (!reviewVisible.value && !splitVisible.value && !recognizePrompt.value) {
+      reportRecognizeFailure(t.wrongbook.recognizeNoReview)
+    }
   }
 }
 
@@ -732,24 +800,15 @@ async function onCropMulti(payload: CropMultiConfirmPayload): Promise<void> {
   const regions = Array.isArray(payload?.regions) ? payload.regions : []
   const src = payload?.imageSrc || cropSrc.value || imageBase64.value
   if (!src) {
-    toast.add({
-      severity: 'warn',
-      summary: t.wrongbook.modeImage,
-      detail: '缺少原图，请重新选择图片后再框选',
-      life: 3500
-    })
+    reportRecognizeFailure(t.wrongbook.recognizeMissingImage)
     return
   }
   if (regions.length === 0) {
-    toast.add({
-      severity: 'warn',
-      summary: t.wrongbook.cropMulti,
-      detail: '请先框选至少一道题',
-      life: 3000
-    })
+    reportRecognizeFailure('请先框选至少一道题')
     return
   }
   analyzing.value = true
+  clearRecognizePrompt()
   toast.add({
     severity: 'info',
     summary: t.wrongbook.cropMulti,
@@ -767,9 +826,12 @@ async function onCropMulti(payload: CropMultiConfirmPayload): Promise<void> {
     }
     await openReviewForDrafts(drafts)
   } catch (error) {
-    toast.add({ severity: 'error', summary: t.common.status.error, detail: messageOf(error), life: 4000 })
+    reportRecognizeFailure(messageOf(error))
   } finally {
     analyzing.value = false
+    if (!reviewVisible.value && !recognizePrompt.value) {
+      reportRecognizeFailure(t.wrongbook.recognizeNoReview)
+    }
   }
 }
 
@@ -805,6 +867,7 @@ function onSplitBack(): void {
 async function onSplitConfirm(questions: WrongSplitQuestion[]): Promise<void> {
   splitConfirming.value = true
   analyzing.value = true
+  clearRecognizePrompt()
   try {
     const page = await loadHtmlImage(splitPageSrc.value)
     const images: string[] = []
@@ -824,10 +887,13 @@ async function onSplitConfirm(questions: WrongSplitQuestion[]): Promise<void> {
     imageBase64.value = images[0]
     await openReviewForDrafts(drafts)
   } catch (error) {
-    toast.add({ severity: 'error', summary: t.common.status.error, detail: messageOf(error), life: 4000 })
+    reportRecognizeFailure(messageOf(error))
   } finally {
     splitConfirming.value = false
     analyzing.value = false
+    if (!reviewVisible.value && !recognizePrompt.value) {
+      reportRecognizeFailure(t.wrongbook.recognizeNoReview)
+    }
   }
 }
 
@@ -876,18 +942,17 @@ function onGateItemSaved(): void {
  */
 async function runManualAnalyze(): Promise<void> {
   if (!status.value?.configured) {
-    toast.add({
-      severity: 'warn',
-      summary: t.wrongbook.modeManual,
-      detail: t.wrongbook.aiNotConfigured,
-      life: 3200
-    })
+    reportRecognizeFailure(t.wrongbook.aiNotConfigured)
     return
   }
   const snap = manualRef.value?.getGateInput()
-  if (!snap) return
+  if (!snap) {
+    reportRecognizeFailure(t.wrongbook.formStemRequired)
+    return
+  }
 
   analyzing.value = true
+  clearRecognizePrompt()
   try {
     const analyzed = await wrongApi.analyzeText({
       questionText: snap.stem,
@@ -909,10 +974,15 @@ async function runManualAnalyze(): Promise<void> {
       answerText: analyzed.answerText || snap.answerText || undefined,
       solution: analyzed.solution || snap.solution || undefined
     }
+    if (isEmptyRecognizeDraft(draft.value)) {
+      reportRecognizeFailure(emptyRecognizeReason(draft.value))
+      return
+    }
     subjectId.value = snap.subjectId
     reviewVisible.value = true
+    await ensureReviewOpened()
   } catch (error) {
-    toast.add({ severity: 'error', summary: t.common.status.error, detail: messageOf(error), life: 4000 })
+    reportRecognizeFailure(messageOf(error))
   } finally {
     analyzing.value = false
   }
@@ -1135,6 +1205,29 @@ onBeforeUnmount(() => {
   font-size: 12.5px;
   line-height: 1.6;
   color: var(--ink-faint);
+}
+
+.recognize-prompt {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--danger) 35%, transparent);
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.recognize-prompt strong {
+  display: block;
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+
+.recognize-prompt p {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--ink-soft);
+  word-break: break-word;
 }
 
 .mode-tabs {
