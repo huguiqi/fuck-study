@@ -88,6 +88,8 @@ import { computed, ref, watch } from 'vue'
 import { t } from '@/i18n'
 import AnalysisFigure from '@/components/question/AnalysisFigure.vue'
 import QuestionFigure from '@/components/question/QuestionFigure.vue'
+import { splitMathText } from '@/lib/latex-math'
+import { renderKatexHtml } from '@/lib/render-katex'
 import { getMistakeStatusLabel, type MistakeStatus } from '@shared/mistake-status'
 import type { WrongBookAiDraft } from '@shared/types'
 
@@ -111,10 +113,8 @@ function escapeHtml(value: string): string {
     .replace(/"/g, '&quot;')
 }
 
-/** 轻量 Markdown：标题 / 粗体 / 换行；足够校验预览 */
-function renderMd(raw: string): string {
-  const text = raw.trim()
-  if (!text) return ''
+/** 轻量 Markdown：标题 / 粗体 / 换行；只处理公式以外的文字 */
+function renderMdPlain(text: string): string {
   return escapeHtml(text)
     .replace(/^######\s+(.+)$/gm, '<h6>$1</h6>')
     .replace(/^#####\s+(.+)$/gm, '<h5>$1</h5>')
@@ -124,6 +124,17 @@ function renderMd(raw: string): string {
     .replace(/^#\s+(.+)$/gm, '<h1>$1</h1>')
     .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
     .replace(/\n/g, '<br>')
+}
+
+/** 预览：先抽出 $ / $$ / \( \) / \[ \] 公式交给 KaTeX，再渲染其余 Markdown */
+function renderMd(raw: string): string {
+  const text = raw.trim()
+  if (!text) return ''
+  return splitMathText(text)
+    .map((piece) =>
+      piece.type === 'math' ? renderKatexHtml(piece.value, piece.displayMode) : renderMdPlain(piece.value)
+    )
+    .join('')
 }
 
 const stemHtml = computed(() => renderMd(props.stem))
@@ -234,6 +245,11 @@ watch(
 .md :deep(h4) {
   margin: 0 0 8px;
   font-size: 15px;
+}
+
+.md :deep(.katex-display) {
+  margin: 0.55em 0;
+  overflow-x: auto;
 }
 
 .empty {
