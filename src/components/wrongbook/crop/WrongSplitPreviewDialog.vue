@@ -11,6 +11,14 @@
       AI 识别到 {{ items.length }} 道题。取消勾选可跳过；确认后逐题识别并进入校对闸门。
       <span v-if="truncated" class="warn">（回复可能被截断）</span>
     </p>
+    <div
+      v-if="errorTitle"
+      class="recognize-prompt"
+      role="alert"
+    >
+      <strong>{{ errorTitle }}</strong>
+      <p>{{ t.wrongbook.recognizeEmptyReason }}：{{ errorReason }}</p>
+    </div>
     <div class="preview-stage">
       <img :src="pageSrc" alt="" class="page-img">
       <div
@@ -49,6 +57,7 @@ import { computed, ref, watch } from 'vue'
 import Dialog from 'primevue/dialog'
 import Button from 'primevue/button'
 import Checkbox from 'primevue/checkbox'
+import { t } from '@/i18n'
 import type { WrongSplitQuestion } from '../../../../shared/image-crop'
 
 type PreviewItem = WrongSplitQuestion & { selected: boolean }
@@ -59,6 +68,8 @@ const props = defineProps<{
   questions: WrongSplitQuestion[]
   truncated?: boolean
   confirming?: boolean
+  errorTitle?: string
+  errorReason?: string
 }>()
 
 const emit = defineEmits<{
@@ -122,6 +133,25 @@ function onConfirm(): void {
 }
 .warn {
   color: #b45309;
+}
+.recognize-prompt {
+  margin: 0 0 0.75rem;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--danger, #dc2626) 35%, transparent);
+  background: var(--danger-soft, rgba(220, 38, 38, 0.1));
+  color: var(--danger, #dc2626);
+}
+.recognize-prompt strong {
+  display: block;
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+.recognize-prompt p {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  word-break: break-word;
 }
 .preview-stage {
   position: relative;
